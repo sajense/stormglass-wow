@@ -41,7 +41,8 @@ function W:LiveRows(modeKey, which)
     for i, src in ipairs(sources) do
         local row = { rank = i, name = src.name, class = src.classFilename, max = session.maxAmount,
                       icon = src.specIconID, amount = src.totalAmount, isPlayer = src.isLocalPlayer == true }
-        row.source = { guid = src.sourceGUID, creatureID = src.sourceCreatureID, isPlayer = row.isPlayer }
+        row.source = { guid = src.sourceGUID, creatureID = src.sourceCreatureID, isPlayer = row.isPlayer,
+                       index = i, name = src.name }
         if modeKey == "Deaths" then
             row.amount, row.max, row.rank = 1, 1, nil
             row.text = which == "Overall" and "" or deathText(src.deathTimeSeconds)
@@ -364,8 +365,10 @@ function W:UpdateThreatBar(summary)
     local held = false
     if s.active then
         self.lastThreat = s
-    elseif self.lastThreat and not InCombatLockdown() then
-        -- After the fight: keep the last reading, dimmed, until the next one.
+    elseif self.lastThreat then
+        -- No live reading (target died or lost, fight over): keep the last
+        -- one, dimmed, until the next. Not only after combat: showing the
+        -- empty bar in between would wipe the portrait for good.
         s, held = self.lastThreat, true
     end
     if not s.active then

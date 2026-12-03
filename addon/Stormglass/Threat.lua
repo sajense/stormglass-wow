@@ -6,7 +6,7 @@
 -- target frame shows the lead over second place while tanking, which is 0
 -- solo and jumps to hundreds when someone else joins: not useful here.)
 -- Colours are the game's own, GetThreatStatusColor(status): grey below the
--- tank, yellow above it, orange about to take or losing aggro, red holding
+-- warning threshold (90%), yellow from there, orange about to take or losing aggro, red holding
 -- it.
 --
 -- UnitDetailedThreatSituation works per (unit, mob) pair; there is no full
@@ -32,10 +32,14 @@ local function isPlayerTank()
 end
 
 -- The game's threat colour for a status (0-3); neutral when hidden.
-function T.Color(status, isTanking)
+function T.Color(status, isTanking, scaled)
     if S.IsSecret(status) or status == nil then return K.DEFAULT_COLOR end
     -- Like Blizzard: a tank who lost the mob shows orange.
     if isTanking == false and status < 2 and isPlayerTank() then status = 2 end
+    -- The game only goes yellow above the tank's threat, a moment before
+    -- the pull at 110%/130%; show it from the warning threshold instead.
+    if status == 0 and not isTanking and S.AllPlain(scaled) and type(scaled) == "number"
+        and scaled >= (SG.db.threat.warnAt or 90) then status = 1 end
     local r, g, b = GetThreatStatusColor(status)
     return { r, g, b }
 end
@@ -103,7 +107,7 @@ function T:Rows(mob)
     end
     for _, r in ipairs(rows) do
         r.pct = T.Display(r.scaled)
-        r.color = T.Color(r.status, r.isTanking)
+        r.color = T.Color(r.status, r.isTanking, r.scaled)
     end
     return rows, plain
 end
@@ -162,7 +166,7 @@ function T:Summary()
         best.target = UnitName(best.unit)
         best.others = count - 1
         best.pct = T.Display(best.scaled)
-        best.color = T.Color(best.status, best.isTanking)
+        best.color = T.Color(best.status, best.isTanking, best.scaled)
         return best
     end
     if not UnitExists("target") or not UnitCanAttack("player", "target") then

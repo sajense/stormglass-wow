@@ -678,6 +678,75 @@ tests["threat bar shows the enemy's portrait"] = function()
     assert(tb.Icon.portrait == "target" and tb.alpha == 0.6, "held reading keeps the last portrait")
 end
 
+tests["threat portrait survives losing the target in combat"] = function()
+    local SG = boot()
+    wow.combat = true
+    wow.units.target = { exists = true, hostile = true, combat = true, name = "Boar" }
+    wow.threat.player = { true, 3, 100, 100, 1 }
+    SG.Window:UpdateThreatBar()
+    wow.units.target = nil
+    SG.Window:UpdateThreatBar()       -- mob died, still in combat
+    wow.combat = false
+    SG.Window:UpdateThreatBar()       -- fight over
+    local tb = meter(SG).ThreatBar
+    assert(tb.Icon.texture == "portrait:target" and tb.alpha == 0.6, "portrait kept through combat end")
+end
+
+tests["other players' breakdown works after combat on bars drawn in combat"] = function()
+    local SG = boot()
+    wow.combat = true
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 50, guid = "Player-1", isPlayer = true },
+        { name = "Harald", amount = 40, guid = "P-2" } }, true)
+    wow.setLiveSpells("Current", "DamageDone", "P-2", { { spellID = 6, amount = 40 } })
+    SG.Window:Refresh()            -- bars drawn in combat: GUIDs hidden
+    wow.combat = false
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 50, guid = "Player-1", isPlayer = true },
+        { name = "Harald", amount = 40, guid = "P-2" } }, false)
+    wow.fire("PLAYER_REGEN_ENABLED")  -- no meter redraw
+    bar(SG, 2).scripts.OnClick(bar(SG, 2))
+    local b1 = SG.Breakdown.frame.bars[1]
+    assert(b1 and b1.shown and text(b1.Name) == "Spell 6", "looked up now, not when drawn")
+end
+
+tests["an open breakdown fills in when combat ends"] = function()
+    local SG = boot()
+    wow.combat = true
+    wow.setLive("Current", "DamageDone", { { name = "Harald", amount = 40, guid = "P-2" } }, true)
+    wow.setLiveSpells("Current", "DamageDone", "P-2", { { spellID = 6, amount = 40 } })
+    SG.Window:Refresh()
+    bar(SG, 1).scripts.OnClick(bar(SG, 1))
+    assert(SG.Breakdown.frame.Body.Empty.text == "Available after combat")
+    wow.combat = false
+    wow.setLive("Current", "DamageDone", { { name = "Harald", amount = 40, guid = "P-2" } }, false)
+    wow.fire("PLAYER_REGEN_ENABLED")
+    assert(text(SG.Breakdown.frame.bars[1].Name) == "Spell 6")
+end
+
+tests["a hidden GUID is found through the group by name"] = function()
+    local SG = boot()
+    wow.group.members = { { unit = "party1" } }
+    wow.units.party1 = { exists = true, name = "Harald" }
+    _G.UnitGUID = function(u) if u == "party1" then return "P-2" end return u == "player" and "Player-1" or nil end
+    wow.setLive("Current", "DamageDone", { { name = "Harald", amount = 40, guid = "P-2" } }, false)
+    -- the meter hides the GUID even out of combat
+    wow.meter.live["Current:0"].combatSources[1].sourceGUID = wow.secret("P-2")
+    wow.setLiveSpells("Current", "DamageDone", "P-2", { { spellID = 6, amount = 40 } })
+    SG.Window:Refresh()
+    bar(SG, 1).scripts.OnClick(bar(SG, 1))
+    assert(text(SG.Breakdown.frame.bars[1].Name) == "Spell 6")
+end
+
+tests["threat turns yellow from the warning threshold"] = function()
+    local SG = boot()
+    local c = SG.Threat.Color
+    local grey, yellow = { _G.GetThreatStatusColor(0) }, { _G.GetThreatStatusColor(1) }
+    assert(c(0, false, 50)[1] == grey[1] and c(0, false, 50)[2] == grey[2])
+    assert(c(0, false, 92)[2] == yellow[2] and c(0, false, 92)[1] == yellow[1])
+    SG.db.threat.warnAt = 95
+    assert(c(0, false, 92)[2] == grey[2])
+    assert(c(0, false, wow.secret(99))[2] == grey[2], "secret: game colour")
+end
+
 tests["history keeps only the newest fights"] = function()
     local SG = boot()
     SG.db.history.keep = 5

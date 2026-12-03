@@ -82,13 +82,49 @@ end
 
 -- Rows from the live meter. Values may be secret: then the server's order
 -- is kept and there are no percentages.
+-- A group member's GUID by name, when the meter hides it but the group
+-- roster doesn't.
+local function guidFromGroup(name)
+    if not name or S.IsSecret(name) then return nil end
+    local units = {}
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do units[#units + 1] = "raid" .. i end
+    elseif IsInGroup() then
+        for i = 1, GetNumSubgroupMembers() do units[#units + 1] = "party" .. i end
+    end
+    for _, u in ipairs(units) do
+        local n = UnitName(u)
+        if not S.IsSecret(n) and n == name then
+            local g = UnitGUID(u)
+            if not S.IsSecret(g) then return g end
+        end
+    end
+    return nil
+end
+
+-- Who to ask about, looked up now rather than when the bar was drawn: bars
+-- only redraw on meter updates, so a bar drawn in combat still holds the
+-- hidden GUID after combat.
+local function resolve(source, modeKey, which)
+    if source.isPlayer then return UnitGUID("player"), nil end
+    local guid, creatureID, name = source.guid, source.creatureID, source.name
+    if (S.IsSecret(guid) or S.IsSecret(creatureID)) and source.index then
+        local session = SG.Source:Live(modeKey, which)
+        local src = session and session.combatSources and session.combatSources[source.index]
+        if src then guid, creatureID, name = src.sourceGUID, src.sourceCreatureID, src.name end
+    end
+    if S.IsSecret(guid) then guid = guidFromGroup(name) end
+    if S.IsSecret(creatureID) then creatureID = nil end
+    if not guid and not creatureID then return nil end
+    return guid, creatureID
+end
+
 local function liveRows(source, modeKey, which, class)
     local t = Enum.DamageMeterType[SG.Source.baseMode[modeKey] or modeKey]
     local st = Enum.DamageMeterSessionType[which]
-    local guid = source.guid
-    if source.isPlayer then guid = UnitGUID("player") end
-    if S.IsSecret(guid) or S.IsSecret(source.creatureID) then return nil end
-    local data = S.Try(C_DamageMeter.GetCombatSessionSourceFromType, st, t, guid, source.creatureID)
+    local guid, creatureID = resolve(source, modeKey, which)
+    if not guid and not creatureID then return nil end
+    local data = S.Try(C_DamageMeter.GetCombatSessionSourceFromType, st, t, guid, creatureID)
     if not data or not data.combatSpells then return {} end
     local rows, plain, total = {}, true, 0
     for _, sp in ipairs(data.combatSpells) do
@@ -213,4 +249,6 @@ end
 
 function B:OnLogin()
     self:Create()
+    -- "Available after combat" fills in by itself once combat ends.
+    SG:On("PLAYER_REGEN_ENABLED", function() B:Refresh() end)
 end
