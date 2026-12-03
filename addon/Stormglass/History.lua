@@ -139,6 +139,9 @@ function M:OnLogin()
             M:SaveLatest(enc)
         end)
     end)
+    -- A boss fight left without ENCOUNTER_END (hearth, disconnect, zone
+    -- change) must not block saving forever.
+    SG:On("PLAYER_ENTERING_WORLD", function() encounter = nil end)
     -- Session IDs start over after a reset.
     SG:On("DAMAGE_METER_RESET", function() wipe(savedThisLogin) end)
 end

@@ -131,7 +131,11 @@ end
 -- Header ---------------------------------------------------------------------
 
 local function viewName(view)
-    if type(view) == "table" then return view.label or "?" end
+    if type(view) == "table" then
+        -- The button is small: show the fight's number; the menu has names.
+        for i, f in ipairs(SG.History:Fights()) do if f == view then return "#" .. i end end
+        return "#"
+    end
     if view == "Overall" then return SG.Source.String("DAMAGE_METER_OVERALL_SESSION_SHORT", "O") end
     return SG.Source.String("DAMAGE_METER_CURRENT_SESSION_SHORT", "C")
 end
@@ -150,9 +154,6 @@ function W:BuildHeader()
     local session = CreateFrame("DropdownButton", nil, f, "WowStyle2DropdownTemplate")
     session:SetSize(32, 18)
     session:SetPoint("RIGHT", f.Settings, "LEFT", -2, 3)
-    session.SessionName = session:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
-    session.SessionName:SetPoint("TOPLEFT")
-    session.SessionName:SetPoint("BOTTOMRIGHT")
     session:SetupMenu(function(_, root)
         local function isSel(v) return W.view == v end
         local function set(v) W:SetView(v) end
@@ -239,8 +240,9 @@ end
 function W:UpdateShown()
     local c = cfg()
     local show = c.shown
-    if self.preview then show = c.shown end
-    if show and c.autoHide and not InCombatLockdown() and not IsInGroup() then show = false end
+    if show and c.autoHide and not self.preview and not InCombatLockdown() and not IsInGroup() then
+        show = false
+    end
     if self.frame then self.frame:SetShown(show) end
     if show then self:Refresh() end
 end
@@ -259,6 +261,7 @@ end
 
 function W:SetView(view)
     self.view = view
+    self.held = false
     self:Refresh()
 end
 
@@ -282,13 +285,16 @@ end
 -- After an automatic reset the live data is gone; keep showing the fight
 -- that just ended until the next one starts.
 function W:HoldFight(fight)
-    if self.view == "Current" then self.view = fight end
+    if self.view == "Current" then
+        self.view = fight
+        self.held = true
+    end
     self.dirty = true
 end
 
 function W:ShowFight(index)
     local fight = SG.History:Get(index)
-    if fight then self.view = fight end
+    if fight then self.view, self.held = fight, false end
     self:SetShown(true)
 end
 
@@ -307,7 +313,8 @@ function W:Refresh()
     local modeKey = cfg().mode
     f.Timer:SetText(K.Timer(timerSeconds(self.view)))
     f.Mode.TypeName:SetText(SG.Source.ModeLabel(modeKey))
-    f.Session.SessionName:SetText(viewName(self.view))
+    -- The template's own text, fixed to our label (not the selected item).
+    f.Session:OverrideText(viewName(self.view))
     local empty
     if modeKey == "AvoidableDamageTaken" then
         empty = SG.Source.String("DAMAGE_METER_AVOIDABLE_DAMAGE_NOT_ACTIVE", "No avoidable damage taken.")
@@ -342,8 +349,9 @@ function W:OnLogin()
     SG:On("DAMAGE_METER_COMBAT_SESSION_UPDATED", mark)
     SG:On("DAMAGE_METER_RESET", mark)
     SG:On("PLAYER_REGEN_DISABLED", function()
-        -- A new fight: jump back to the live view.
-        if type(W.view) == "table" then W.view = "Current" end
+        -- A new fight: a fight held after an auto reset gives way to the
+        -- live view. A fight you picked yourself stays.
+        if W.held then W.view, W.held = "Current", false end
         W:UpdateShown()
     end)
     SG:On("PLAYER_REGEN_ENABLED", function() W:UpdateShown() end)

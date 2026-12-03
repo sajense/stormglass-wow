@@ -82,6 +82,24 @@ Checked against the 1.60.1 API docs and Blizzard's meter source:
 - Blizzard's meter also keeps the server's order (its rank is the list
   position), confirming the in-combat ordering approach.
 
+Second pass (before the first release):
+
+- The session button's own text (the template shows the selected item)
+  overlapped our label; it now uses the template's `OverrideText`, and
+  shows a saved fight as `#n` since the button is small.
+- Picking a saved fight was undone by the next pull; only a fight held
+  after an automatic reset now gives way to the live view.
+- A collapsed window kept its full height and blocked clicks underneath;
+  it now shrinks to the header.
+- Resizing could re-anchor the window without saving the anchor, so it
+  jumped after a reload; the anchor is saved after resizing.
+- Auto-hide could hide the meter while Edit Mode was open.
+- A boss fight left without `ENCOUNTER_END` (hearth, disconnect) stopped
+  all later fights from saving until the next boss; cleared on loading
+  screens.
+- Saved data: per-spell detail now for damage, healing and avoidable
+  damage only, top 10 spells, to keep the saved file small in raids.
+
 ## Resetting and Edit Mode (December 2026)
 
 - The game's only automatic reset is the CVar `damageMeterResetOnNewInstance`

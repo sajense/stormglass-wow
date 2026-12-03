@@ -54,9 +54,10 @@ M.snapshotModes = {
     "DamageDone", "HealingDone", "Absorbs", "DamageTaken",
     "AvoidableDamageTaken", "Interrupts", "Dispels", "Deaths", "EnemyDamageTaken",
 }
--- Modes whose per-spell breakdown is saved too.
-M.spellModes = { DamageDone = true, HealingDone = true, AvoidableDamageTaken = true, DamageTaken = true }
-M.maxSpells = 15
+-- Modes whose per-spell breakdown is saved too. Kept small: 30 saved
+-- 40-player raid fights would otherwise make the saved data file huge.
+M.spellModes = { DamageDone = true, HealingDone = true, AvoidableDamageTaken = true }
+M.maxSpells = 10
 
 local function meterType(key)
     return Enum.DamageMeterType and Enum.DamageMeterType[key]

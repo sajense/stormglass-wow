@@ -167,7 +167,7 @@ tests["mode and session menus"] = function()
     assert(sessions.items[1].text:find("Boss %[1:05%]") and sessions.items[1].text:find("kill"))
     sessions.items[1].pick()
     assert(SG.Window.view == SG.History:Latest())
-    assert(f.Session.SessionName.text == "Boss")
+    assert(f.Session.text == "#1", "small button shows the fight number")
     sessions = wow.menu(f.Session)
     sessions.items[4].pick()
     assert(SG.Window.view == "Overall")
@@ -236,6 +236,57 @@ tests["viewing a saved fight survives history trimming"] = function()
     SG.History:Add({ label = "D", modes = {} })
     SG.Window:Refresh()
     assert(SG.Window.view == "Current", "B dropped: back to live")
+end
+
+tests["a fight you picked stays when the next pull starts"] = function()
+    local SG = boot()
+    SG.History:Add({ label = "Old", modes = {} })
+    SG.Window:SetView(SG.History:Latest())
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    assert(SG.Window.view == SG.History:Latest())
+end
+
+tests["collapsing shrinks the window to its header"] = function()
+    local SG = boot()
+    local f = meter(SG)
+    f.Minimize.scripts.OnClick(f.Minimize)
+    assert(SG.db.window.collapsed and f:GetHeight() == SG.Skin.HEADER_HEIGHT and not f.Body.shown)
+    f.Minimize.scripts.OnClick(f.Minimize)
+    assert(f:GetHeight() == 200 and f.Body.shown)
+    SG.db.window.collapsed = true
+    boot(_G.StormglassDB)
+    assert(window():GetHeight() == SG.Skin.HEADER_HEIGHT, "stays collapsed after reload")
+end
+
+tests["resizing saves the new size and anchor"] = function()
+    local SG = boot()
+    local f = meter(SG)
+    f:SetSize(350, 260)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 10, -20)
+    f.Resize.scripts.OnMouseUp(f.Resize)
+    local c = SG.db.window
+    assert(c.width == 350 and c.height == 260 and c.point[1] == "TOPLEFT" and c.point[4] == 10)
+end
+
+tests["auto-hide does not hide windows in Edit Mode"] = function()
+    local SG = boot()
+    SG.db.window.autoHide = true
+    SG.Window:UpdateShown()
+    assert(not window().shown, "solo, out of combat: hidden")
+    wow.callback("EditMode.Enter")
+    wow.fire("GROUP_ROSTER_UPDATE")
+    assert(window().shown, "Edit Mode keeps it visible")
+end
+
+tests["a boss without an end does not block saving"] = function()
+    local SG = boot()
+    wow.fire("ENCOUNTER_START", 1, "Gone", 1)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    sampleFight(3)
+    wow.fire("PLAYER_REGEN_ENABLED")
+    assert(#SG.History:Fights() == 1)
 end
 
 tests["history keeps only the newest fights"] = function()

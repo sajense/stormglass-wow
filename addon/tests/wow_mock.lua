@@ -65,6 +65,7 @@ local function newRegion(kind, name, parent)
     function methods:SetAlpha(a) self.alpha = a end
     function methods:SetVertexColor(red, green, blue) self.color = { red, green, blue } end
     function methods:SetupMenu(gen) self.menu = gen end
+    function methods:OverrideText(s) self.text = s end
     function methods:IsMenuOpen() return false end
     function methods:SetValue(v)
         assert(type(v) == "number" or M.isSecret(v), "SetValue needs a number")

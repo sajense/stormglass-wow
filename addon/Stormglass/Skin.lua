@@ -94,7 +94,8 @@ function K.Window(name, cfg, opts)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:SetResizable(true)
-    f:SetResizeBounds(K.MIN_SIZE[1], opts.minHeight or K.MIN_SIZE[2], K.MAX_SIZE[1], K.MAX_SIZE[2])
+    f.minHeight = opts.minHeight or K.MIN_SIZE[2]
+    f:SetResizeBounds(K.MIN_SIZE[1], f.minHeight, K.MAX_SIZE[1], K.MAX_SIZE[2])
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function() if not cfg.locked or SG.editMode then f:StartMoving() end end)
@@ -149,6 +150,9 @@ function K.Window(name, cfg, opts)
         r:SetScript("OnMouseUp", function()
             f:StopMovingOrSizing()
             cfg.width, cfg.height = math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5)
+            -- Sizing can re-anchor the frame; save where it ended up.
+            local p, _, rp, x, y = f:GetPoint(1)
+            cfg.point = { p, "UIParent", rp, x, y }
             if f.OnResized then f.OnResized(f) end
         end)
         f.Resize = r
@@ -164,11 +168,15 @@ function K.ApplyPosition(f, cfg)
     f:ClearAllPoints()
     local p = cfg.point
     f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
-    f:SetSize(cfg.width, cfg.height)
+    f:SetSize(cfg.width, cfg.collapsed and K.HEADER_HEIGHT or cfg.height)
     f:SetScale(cfg.scale or 1)
 end
 
+-- Collapsed: only the header remains, and only it takes the mouse.
 function K.ApplyCollapsed(f, cfg)
+    local minH = cfg.collapsed and K.HEADER_HEIGHT or f.minHeight
+    f:SetResizeBounds(K.MIN_SIZE[1], minH, K.MAX_SIZE[1], K.MAX_SIZE[2])
+    f:SetHeight(cfg.collapsed and K.HEADER_HEIGHT or cfg.height)
     f.Body:SetShown(not cfg.collapsed)
     f.Minimize:SetCollapsed(cfg.collapsed)
 end
