@@ -8,6 +8,7 @@ local function showHelp()
     print("  /storm - show or hide the meter")
     print("  /storm options - open settings (also under Options > AddOns)")
     print("  /storm report - scorecard for the last fight")
+    print("  /storm threat - what the game reports about threat right now")
     print("  /storm fights - list saved fights; /storm fight <n> shows one")
     print("  /storm lock | unlock - lock or move the windows")
     print("  /storm clear - forget saved fights")
@@ -31,6 +32,10 @@ end
 commands.config = commands.options
 
 commands.report = function() SG.Insights:Report() end
+
+commands.threat = function()
+    for _, line in ipairs(SG.Threat:Explain()) do SG:Print("%s", line) end
+end
 
 commands.fights = function()
     local list = SG.History:Fights()

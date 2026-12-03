@@ -24,6 +24,7 @@ files["addon/Stormglass"] = {
         "GameTooltip",
         "GamepadMode", -- sg:forever-only
         "GetInstanceInfo",
+        "GetClassAtlas",
         "GetServerTime",
         "GetNumGroupMembers",
         "GetNumSubgroupMembers",
@@ -43,6 +44,7 @@ files["addon/Stormglass"] = {
         "UnitDetailedThreatSituation",
         "UnitExists",
         "UnitGroupRolesAssigned",
+        "UnitGUID",
         "UnitIsUnit",
         "UnitName",
         "wipe",

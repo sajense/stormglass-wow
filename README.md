@@ -16,10 +16,13 @@ meter is missing.
   the fight from the button by the cog: current, overall, or any saved
   fight. Drag the bottom-right corner to resize; the collapse button folds
   it to its header. Your own bar stays visible even when you're further down.
+- **Breakdown.** Click a bar for that player's spells, with icons, bars and
+  "amount (per second) %", beside the meter like the game's. In combat
+  your own bar opens; others open once combat ends (the game hides their
+  identity from add-ons until then).
 - **Fight history that survives relogs.** Each fight is saved when combat
-  ends, with the boss, difficulty and kill or wipe. Hover a bar in a saved
-  fight for that player's spell breakdown.
-- **Threat.** A matching window with your and your group's threat on your
+  ends, with the boss, difficulty and kill or wipe.
+- **Threat.** A meter mode (arrow by the title → Threat) and a matching window with your and your group's threat on your
   target, tank first, coloured by threat status, with a warning (mark +
   sound) when you pass a threshold you choose.
 - **Edit Mode.** Open Edit Mode and both windows appear with sample bars and
@@ -72,6 +75,7 @@ the retail one):
 | `/storm` | Show or hide the meter |
 | `/storm options` | Open the settings page |
 | `/storm report` | Scorecard for the last fight |
+| `/storm threat` | What the game reports about threat right now |
 | `/storm fights` | List saved fights |
 | `/storm fight <n>` | Show saved fight *n* in the meter |
 | `/storm lock` / `/storm unlock` | Lock or move and resize the windows |

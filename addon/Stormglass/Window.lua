@@ -40,14 +40,23 @@ function W:LiveRows(modeKey, which)
     local rows, mine = {}, nil
     for i, src in ipairs(sources) do
         local row = { rank = i, name = src.name, class = src.classFilename, max = session.maxAmount,
-                      amount = src.totalAmount, isPlayer = src.isLocalPlayer == true }
+                      icon = src.specIconID, amount = src.totalAmount, isPlayer = src.isLocalPlayer == true }
+        row.source = { guid = src.sourceGUID, creatureID = src.sourceCreatureID, isPlayer = row.isPlayer }
         if modeKey == "Deaths" then
             row.amount, row.max, row.rank = 1, 1, nil
             row.text = which == "Overall" and "" or deathText(src.deathTimeSeconds)
-        elseif Src.perSecondFirst[modeKey] then
-            row.amount, row.perSecond = src.amountPerSecond, src.totalAmount
-        elseif not Src.noPerSecond[modeKey] then
-            row.perSecond = src.amountPerSecond
+        else
+            -- Out of combat the server's per-second keeps falling as time
+            -- passes; total / fight length is the fight's real rate.
+            local perSecond = src.amountPerSecond
+            local dur = S.Number(session.durationSeconds)
+            local total = S.Number(src.totalAmount)
+            if total and dur and dur > 0 then perSecond = total / dur end
+            if Src.perSecondFirst[modeKey] then
+                row.amount, row.perSecond = perSecond, src.totalAmount
+            elseif not Src.noPerSecond[modeKey] then
+                row.perSecond = perSecond
+            end
         end
         rows[#rows + 1] = row
         if row.isPlayer then mine = i end
@@ -68,9 +77,10 @@ function W:FightRows(fight, modeKey)
     local dur = fight.duration or mode.duration
     local rows = {}
     for _, src in ipairs(mode.sources) do
-        local perSecond = src.perSecond or (dur and dur > 0 and src.amount / dur) or nil
-        local row = { name = src.name, class = src.class, amount = src.amount, spells = src.spells,
-                      isPlayer = src.isPlayer }
+        -- total / fight length, like live views out of combat
+        local perSecond = (dur and dur > 0 and src.amount / dur) or src.perSecond
+        local row = { name = src.name, class = src.class, icon = src.specIconID, amount = src.amount,
+                      spells = src.spells, isPlayer = src.isPlayer, guid = src.guid }
         if modeKey == "Deaths" then
             row.amount, row.text = 1, deathText(src.deathTime)
         elseif Src.perSecondFirst[modeKey] then
@@ -111,7 +121,10 @@ function W:Rows()
     if self.preview then return W.SampleRows() end
     local modeKey = cfg().mode
     local rows, mine
-    if type(self.view) == "table" then
+    if modeKey == "Threat" then
+        if type(self.view) == "table" then return {} end
+        rows = SG.Threat:MeterRows()
+    elseif type(self.view) == "table" then
         rows, mine = self:FightRows(self.view, modeKey)
     else
         rows, mine = self:LiveRows(modeKey, self.view)
@@ -228,10 +241,11 @@ function W:Create()
     self.frame = f
     self:BuildHeader()
     function f.OnResized() W:Refresh() end
-    -- Spell breakdown tooltip on every bar, including ones made later.
+    -- Click a bar for its spell breakdown, like Blizzard's meter.
     function f.OnBarCreated(_, b)
-        b:SetScript("OnEnter", function(bar) W:ShowTooltip(bar) end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnClick", function(bar)
+            if bar.row and not W.preview then SG.Breakdown:Toggle(bar.row, cfg().mode, W.view) end
+        end)
     end
     f:SetScript("OnSizeChanged", function() W.dirty = true end)
     -- Live views redraw on meter events (throttled) and twice a second in
@@ -337,24 +351,14 @@ function W:Refresh()
     local empty
     if modeKey == "AvoidableDamageTaken" then
         empty = SG.Source.String("DAMAGE_METER_AVOIDABLE_DAMAGE_NOT_ACTIVE", "No avoidable damage taken.")
+    elseif modeKey == "Threat" then
+        empty = type(self.view) == "table" and "Threat is shown live only" or "Target an enemy you're fighting"
     end
     K.Fill(f, self:Rows(), empty)
-end
-
-function W:ShowTooltip(bar)
-    local r = bar.row
-    if not r or not r.spells or InCombatLockdown() then return end
-    GameTooltip:SetOwner(bar, "ANCHOR_LEFT")
-    GameTooltip:AddLine(r.name)
-    local total = 0
-    for _, sp in ipairs(r.spells) do total = total + sp.amount end
-    for _, sp in ipairs(r.spells) do
-        local info = sp.spellID and C_Spell.GetSpellInfo(sp.spellID)
-        local pct = total > 0 and sp.amount / total * 100 or 0
-        GameTooltip:AddDoubleLine((info and info.name) or sp.creature or "?",
-            string.format("%s (%.0f%%)", S.Abbrev(sp.amount), pct), 1, 1, 1, 1, 1, 1)
-    end
-    GameTooltip:Show()
+    -- The small session button: narrow for one letter, like Blizzard's.
+    local label = f.Session.SessionName:GetText() or ""
+    f.Session:SetWidth(#label > 1 and 32 or 18)
+    if SG.Breakdown then SG.Breakdown:Follow(modeKey, self.view) end
 end
 
 function W:OnLogin()

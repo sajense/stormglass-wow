@@ -17,11 +17,13 @@ M.categories = {
       modes = { "DamageDone", "Dps", "DamageTaken", "AvoidableDamageTaken", "EnemyDamageTaken" } },
     { label = "DAMAGE_METER_CATEGORY_HEALING", fallback = "Healing", modes = { "HealingDone", "Hps", "Absorbs" } },
     { label = "DAMAGE_METER_CATEGORY_ACTIONS", fallback = "Actions", modes = { "Interrupts", "Dispels", "Deaths" } },
+    { label = "STORMGLASS_CATEGORY_THREAT", fallback = "Threat", modes = { "Threat" } },
 }
 local FALLBACK = {
     DamageDone = "Damage Done", Dps = "DPS", HealingDone = "Healing Done", Hps = "HPS", Absorbs = "Absorbs",
     Interrupts = "Interrupts", Dispels = "Dispels", DamageTaken = "Damage Taken",
     AvoidableDamageTaken = "Avoidable Damage Taken", Deaths = "Deaths", EnemyDamageTaken = "Enemy Damage Taken",
+    Threat = "Threat",
 }
 local GLOBAL = {
     DamageDone = "DAMAGE_DONE", Dps = "DPS", HealingDone = "HEALING_DONE", Hps = "HPS", Absorbs = "ABSORBS",
@@ -145,6 +147,7 @@ local function copyMode(sessionID, key)
                 perSecond = S.Number(src.amountPerSecond),
                 isPlayer = src.isLocalPlayer == true,
                 deathRecapID = S.Number(src.deathRecapID),
+                specIconID = S.Number(src.specIconID),
                 deathTime = S.Number(src.deathTimeSeconds),
             }
             if M.spellModes[key] and (guid or creatureID) then

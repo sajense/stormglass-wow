@@ -165,7 +165,7 @@ tests["mode and session menus"] = function()
     local SG = boot()
     local f = meter(SG)
     local root = wow.menu(f.Mode)
-    assert(#root.items == 3, "three categories like Blizzard's meter")
+    assert(#root.items == 4, "Blizzard's three categories plus Threat")
     local healing = root.items[2]
     assert(healing.text == "Healing" and healing.items[2].text == "HPS")
     healing.items[2].pick()
@@ -319,6 +319,98 @@ tests["blocked actions are reported"] = function()
     assert(#SG.db.blocked == 1, "other add-ons ignored")
 end
 
+tests["bars show spec icons, or class icons"] = function()
+    local SG = boot()
+    wow.setLive("Current", "DamageDone", { { name = "A", amount = 10, spec = 132355 },
+        { name = "B", amount = 5, class = "WARRIOR" } }, false)
+    SG.Window:Refresh()
+    assert(bar(SG, 1).Icon.texture == 132355, "spec icon")
+    assert(bar(SG, 2).Icon.atlas == "classicon-warrior", "class icon when no spec")
+    wow.combat = true
+    wow.setLive("Current", "DamageDone", { { name = "A", amount = 10, spec = 132355 } }, true)
+    SG.Window:Refresh()
+    assert(wow.isSecret(bar(SG, 1).Icon.texture), "secret spec icon passed to the game")
+end
+
+tests["out of combat DPS is total over fight length"] = function()
+    local SG = boot()
+    -- the server's per-second keeps falling after combat (mock: amount / 10)
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 47, isPlayer = true } }, false, 7)
+    SG.Window:Refresh()
+    assert(text(bar(SG, 1).Value) == "47 (6.7)", text(bar(SG, 1).Value))
+end
+
+tests["clicking a bar opens its breakdown"] = function()
+    local SG = boot()
+    wow.setLive("Current", "DamageDone", { { name = "Bob", amount = 300, guid = "P-2" } }, false, 10)
+    wow.setLiveSpells("Current", "DamageDone", "P-2",
+        { { spellID = 6, amount = 100 }, { spellID = 7, amount = 200 } })
+    SG.Window:Refresh()
+    bar(SG, 1).scripts.OnClick(bar(SG, 1))
+    local bd = _G.StormglassBreakdown
+    assert(bd.shown, "breakdown open")
+    assert(bd.Title.text == "Bob")
+    local b1 = SG.Breakdown.frame.bars[1]
+    assert(text(b1.Name) == "Spell 7" and b1.Icon.texture == 1007)
+    assert(text(b1.Value) == "200 (20) 67%", text(b1.Value))
+    bar(SG, 1).scripts.OnClick(bar(SG, 1))
+    assert(not bd.shown, "same bar closes it")
+end
+
+tests["in combat only your own breakdown opens"] = function()
+    local SG = boot()
+    wow.combat = true
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 50, guid = "Player-1", isPlayer = true },
+        { name = "Bob", amount = 40, guid = "P-2" } }, true)
+    wow.setLiveSpells("Current", "DamageDone", "Player-1", { { spellID = 6, amount = 50 } }, true)
+    SG.Window:Refresh()
+    bar(SG, 1).scripts.OnClick(bar(SG, 1))
+    local b1 = SG.Breakdown.frame.bars[1]
+    assert(b1.shown and wow.isSecret(b1.Name.text), "own spells shown, values hidden")
+    bar(SG, 2).scripts.OnClick(bar(SG, 2))
+    assert(SG.Breakdown.frame.Body.Empty.text == "Available after combat")
+end
+
+tests["saved fights open the saved spells"] = function()
+    local SG = boot()
+    sampleFight(4)
+    wow.fire("PLAYER_REGEN_ENABLED")
+    SG.Window:SetView(SG.History:Latest())
+    bar(SG, 2).scripts.OnClick(bar(SG, 2))   -- Me, with two spells
+    local bars = SG.Breakdown.frame.bars
+    assert(text(bars[1].Name) == "Spell 1", text(bars[1].Name))
+    assert(text(bars[1].Value) == "20,000 (200) 67%", text(bars[1].Value))
+end
+
+tests["threat is a meter mode"] = function()
+    local SG = boot()
+    wow.units.target = { exists = true, hostile = true, combat = true, name = "Ogre" }
+    wow.threat.player = { true, 3, 100, 100, 5000 }
+    SG.Window:SetMode("Threat")
+    assert(text(bar(SG, 1).Name) == "1. Me" and text(bar(SG, 1).Value) == "100%", text(bar(SG, 1).Value))
+    wow.units.target = nil
+    SG.Window:Refresh()
+    assert(meter(SG).Body.Empty.text == "Target an enemy you're fighting")
+end
+
+tests["/storm threat explains what the game reports"] = function()
+    boot()
+    slash("threat")
+    assert(wow.output[#wow.output]:find("no target"))
+    wow.units.target = { exists = true, hostile = true, combat = true }
+    slash("threat")
+    assert(wow.output[#wow.output - 1]:find("not on the target's threat list"), wow.output[#wow.output - 1])
+end
+
+tests["session button is narrow for one letter"] = function()
+    local SG = boot()
+    SG.Window:Refresh()
+    assert(meter(SG).Session.width == 18)
+    SG.History:Add({ label = "X", modes = {} })
+    SG.Window:SetView(SG.History:Latest())
+    assert(meter(SG).Session.width == 32)
+end
+
 tests["history keeps only the newest fights"] = function()
     local SG = boot()
     SG.db.history.keep = 5
@@ -449,7 +541,7 @@ tests["report and help commands print"] = function()
     slash("report")
     assert(wow.output[#wow.output]:find("No fight recorded"))
     slash("nonsense")
-    assert(wow.output[#wow.output - 6]:find("commands"))
+    assert(wow.output[#wow.output - 7]:find("commands"))
 end
 
 tests["edit mode shows both windows with sample bars"] = function()
