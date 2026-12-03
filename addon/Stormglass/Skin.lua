@@ -295,7 +295,11 @@ function K.SetBar(b, row)
     local sb = b.StatusBar
     sb:SetMinMaxValues(0, S.Or(row.max, 1))
     sb:SetValue(S.Or(row.amount, 0))
-    sb.Fill:SetVertexColor(K.ClassColor(row.class))
+    if row.color then
+        sb.Fill:SetVertexColor(row.color[1], row.color[2], row.color[3])
+    else
+        sb.Fill:SetVertexColor(K.ClassColor(row.class))
+    end
     if row.rank then
         b.Name:SetFormattedText("%d. %s", row.rank, S.Or(row.name, "?"))
     else
@@ -303,6 +307,13 @@ function K.SetBar(b, row)
     end
     if row.text then
         b.Value:SetText(row.text)
+    elseif S.Present(row.pct) then
+        -- a percentage that may be secret
+        if S.IsSecret(row.pct) then
+            b.Value:SetFormattedText("%s%%", S.Abbrev(row.pct))
+        else
+            b.Value:SetText(string.format("%.0f%%", row.pct))
+        end
     elseif S.Present(row.perSecond) and row.percent then
         b.Value:SetFormattedText("%s (%s) %d%%", S.Abbrev(row.amount), S.Abbrev(row.perSecond), row.percent)
     elseif S.Present(row.perSecond) then

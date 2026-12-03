@@ -1,5 +1,12 @@
--- Stormglass: threat on your target, for you and your group, in a window
--- that looks like the meter.
+-- Stormglass: threat, for the meter's threat bar and Threat view and the
+-- optional threat window.
+--
+-- Numbers and colours follow Blizzard's own target-frame threat display:
+-- the number is your raw share of the tank's threat while you aren't
+-- tanking (you pull at 110% in melee, 130% at range) and your lead over
+-- second place while you are; the colour is GetThreatStatusColor(status):
+-- grey below the tank, yellow above it, orange about to take or losing
+-- aggro, red holding it. Bars fill by the scaled value (100 = you pull).
 --
 -- UnitDetailedThreatSituation works per (unit, mob) pair; there is no full
 -- threat list. Against some enemies (bosses especially) the values are
@@ -14,16 +21,33 @@ local K = SG.Skin
 local T = {}
 SG:RegisterModule("Threat", T)
 
--- status 0-3: none, higher than tank, about to pull, tanking
-local STATUS_COLORS
-STATUS_COLORS = {
-    [0] = { 0.45, 0.75, 0.45 }, [1] = { 1, 0.85, 0.3 }, [2] = { 1, 0.55, 0.15 }, [3] = { 0.95, 0.25, 0.2 },
-}
-
 T.warned = false
-T.STATUS_COLORS = STATUS_COLORS
 
 local function cfg() return SG.db.threat end
+
+local function isPlayerTank()
+    local r = UnitGroupRolesAssigned("player")
+    return not S.IsSecret(r) and r == "TANK"
+end
+
+-- The game's threat colour for a status (0-3); neutral when hidden.
+function T.Color(status, isTanking)
+    if S.IsSecret(status) or status == nil then return K.DEFAULT_COLOR end
+    -- Like Blizzard: a tank who lost the mob shows orange.
+    if isTanking == false and status < 2 and isPlayerTank() then status = 2 end
+    local r, g, b = GetThreatStatusColor(status)
+    return { r, g, b }
+end
+
+-- The number Blizzard shows: lead over second place while tanking,
+-- otherwise raw percent of the tank's threat. May be secret.
+function T.Display(unit, mob, isTanking, raw)
+    if not S.IsSecret(isTanking) and isTanking then
+        local lead = UnitThreatPercentageOfLead(unit, mob)
+        if S.Present(lead) then return lead end
+    end
+    return raw
+end
 
 -- Plain role, or nil when unknown or secret.
 local function role(unit)
@@ -83,7 +107,8 @@ function T:Rows(mob)
         end)
     end
     for _, r in ipairs(rows) do
-        if r.plain then r.text = string.format("%.0f%%", r.scaled or 0) else r.text = S.Abbrev(r.scaled) end
+        r.pct = T.Display(r.unit, mob, r.isTanking, r.raw)
+        r.color = T.Color(r.status, r.isTanking)
     end
     return rows, plain
 end
@@ -98,17 +123,59 @@ function T:MeterRows()
     return rows
 end
 
--- Your threat on your target, for the meter's threat bar.
+-- Enemies in combat that add-ons can ask about: target, focus and every
+-- enemy nameplate. (There is no "all mobs I'm on" list; mobs without a
+-- nameplate can't be read, so enemy nameplates should be on.)
+function T:Mobs()
+    local mobs = {}
+    local function same(a, b)
+        local s = UnitIsUnit(a, b)
+        return not S.IsSecret(s) and s == true
+    end
+    local function add(u)
+        if not (UnitExists(u) and UnitCanAttack("player", u) and UnitAffectingCombat(u)) then return end
+        if u ~= "target" and same(u, "target") then return end
+        if u ~= "target" and u ~= "focus" and same(u, "focus") then return end
+        mobs[#mobs + 1] = u
+    end
+    add("target")
+    add("focus")
+    for i = 1, 40 do add("nameplate" .. i) end
+    return mobs
+end
+
+-- Your threat for the meter's threat bar: the mob where it is highest
+-- (your target on a tie or when values are hidden), and how many other
+-- mobs you're on.
 function T:Summary()
+    local best, count = nil, 0
+    for _, u in ipairs(self:Mobs()) do
+        local isTanking, status, scaled, raw = UnitDetailedThreatSituation("player", u)
+        if S.Present(status) then
+            count = count + 1
+            local e = { unit = u, isTanking = isTanking, status = status, scaled = scaled, raw = raw,
+                        plain = S.AllPlain(isTanking, status, scaled) }
+            if not best then
+                best = e
+            elseif e.plain and best.plain and (e.scaled or 0) > (best.scaled or 0) then
+                best = e
+            end
+        end
+    end
+    if best then
+        best.active = true
+        best.target = UnitName(best.unit)
+        best.others = count - 1
+        best.pct = T.Display("player", best.unit, best.isTanking, best.raw)
+        best.color = T.Color(best.status, best.isTanking)
+        return best
+    end
     if not UnitExists("target") or not UnitCanAttack("player", "target") then
         return { reason = "No enemy targeted" }
     end
     local target = UnitName("target")
     if not UnitAffectingCombat("target") then return { reason = "Not in combat", target = target } end
-    local isTanking, status, scaled = UnitDetailedThreatSituation("player", "target")
-    if not S.Present(status) then return { reason = "Not on its threat list", target = target } end
-    return { active = true, target = target, isTanking = isTanking, status = status, scaled = scaled,
-             plain = S.AllPlain(isTanking, status, scaled) }
+    return { reason = "Not on its threat list", target = target }
 end
 
 -- What the game says right now, for /storm threat.
@@ -168,12 +235,14 @@ function T:ApplySettings()
     self:Refresh()
 end
 
--- Warn once each time you climb past the threshold without tanking. Asks
--- about "player" directly, so it works in a raid too.
+-- Warn once each time you climb past the threshold on any mob you can
+-- see (target, focus, nameplates) without tanking it. Asks about "player"
+-- directly, so it works in a raid too.
 function T:CheckWarning()
     local c = cfg()
-    local isTanking, _, scaled = UnitDetailedThreatSituation("player", "target")
-    if not S.AllPlain(isTanking, scaled) or scaled == nil or isTanking or role("player") == "TANK" then
+    local s = self:Summary()
+    local isTanking, scaled = s.isTanking, s.scaled
+    if not s.active or not s.plain or scaled == nil or isTanking or role("player") == "TANK" then
         self.warned = false
         return false
     end
@@ -195,6 +264,11 @@ function T:IsActive()
     return UnitExists("target") and UnitCanAttack("player", "target") and UnitAffectingCombat("target")
 end
 
+-- Any enemy you're fighting, for the pull warning.
+function T:AnyActive()
+    return #self:Mobs() > 0
+end
+
 local SAMPLE = {
     { "Tank", "WARRIOR", 3, 100 }, { "You", "MAGE", 2, 92 }, { "Rogue", "ROGUE", 1, 74 },
     { "Hunter", "HUNTER", 0, 51 }, { "Priest", "PRIEST", 0, 20 },
@@ -203,7 +277,7 @@ function T.SampleRows()
     local rows = {}
     for i, s in ipairs(SAMPLE) do
         rows[i] = { name = s[1], class = s[2], status = s[3], scaled = s[4], amount = s[4], max = 100,
-                    plain = true, text = s[4] .. "%" }
+                    plain = true, pct = s[4], color = T.Color(s[3]) }
     end
     return rows
 end
@@ -228,7 +302,7 @@ function T:Refresh()
     -- The pull warning works whether or not the window is shown.
     local active = self:IsActive()
     local high = false
-    if active then high = self:CheckWarning() else self.warned = false end
+    if self:AnyActive() then high = self:CheckWarning() else self.warned = false end
     if not cfg().enabled or not active then
         f:Hide()
         return
@@ -247,8 +321,6 @@ function T:Draw(rows)
     for _, b in ipairs(f.bars) do
         local r = b.row
         if r then
-            local c = r.plain and STATUS_COLORS[r.status] or K.DEFAULT_COLOR
-            b.StatusBar.Fill:SetVertexColor(c[1], c[2], c[3])
             -- Ranks only mean something when sorted.
             b.Name:SetText(S.Or(r.name, r.unit))
         end

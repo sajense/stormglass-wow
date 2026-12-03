@@ -46,12 +46,9 @@ function W:LiveRows(modeKey, which)
             row.amount, row.max, row.rank = 1, 1, nil
             row.text = which == "Overall" and "" or deathText(src.deathTimeSeconds)
         else
-            -- Out of combat the server's per-second keeps falling as time
-            -- passes; total / fight length is the fight's real rate.
+            -- The game's own per-second, like Blizzard's meter. Bars only
+            -- redraw on meter events, so it holds between hits as there.
             local perSecond = src.amountPerSecond
-            local dur = S.Number(session.durationSeconds)
-            local total = S.Number(src.totalAmount)
-            if total and dur and dur > 0 then perSecond = total / dur end
             if Src.perSecondFirst[modeKey] then
                 row.amount, row.perSecond = perSecond, src.totalAmount
             elseif not Src.noPerSecond[modeKey] then
@@ -358,21 +355,24 @@ function W:UpdateThreatBar()
     local on = cfg().threatBar
     f.footerHeight = on and (K.BAR_HEIGHT + K.BAR_SPACING + 4) or 0
     if not on then b:Hide() return end
-    local s = self.preview and { active = true, target = "Target", plain = true, status = 1, scaled = 72 }
-        or SG.Threat:Summary()
+    local s = self.preview and { active = true, target = "Target", plain = true, status = 1, scaled = 72,
+        pct = 79, others = 0, color = SG.Threat.Color(1) } or SG.Threat:Summary()
+    local held = false
+    if s.active then
+        self.lastThreat = s
+    elseif self.lastThreat and not InCombatLockdown() then
+        -- After the fight: keep the last reading, dimmed, until the next one.
+        s, held = self.lastThreat, true
+    end
     if not s.active then
         K.SetBar(b, { name = s.target or "Threat", amount = 0, max = 1, text = s.reason })
         b:SetAlpha(0.7)
     else
-        local text
-        if s.plain then
-            text = s.isTanking and "Tanking" or string.format("%.0f%%", s.scaled or 0)
+        K.SetBar(b, { name = s.target, amount = s.scaled, max = 100, pct = s.pct, color = s.color })
+        if s.others and s.others > 0 then
+            b.Name:SetFormattedText("%s  +%d", S.Or(s.target, "?"), s.others)
         end
-        K.SetBar(b, { name = s.target, amount = s.scaled, max = 100, text = text })
-        if not s.plain then b.Value:SetFormattedText("%s%%", S.Abbrev(s.scaled)) end
-        local c = s.plain and SG.Threat.STATUS_COLORS[s.status] or K.DEFAULT_COLOR
-        b.StatusBar.Fill:SetVertexColor(c[1], c[2], c[3])
-        b:SetAlpha(1)
+        b:SetAlpha(held and 0.6 or 1)
     end
     -- Your class icon: the bar is your threat.
     local _, class = UnitClass("player")

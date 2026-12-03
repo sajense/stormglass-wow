@@ -23,10 +23,14 @@ meter is missing.
 - **Fight history that survives relogs.** Each fight is saved when combat
   ends, with the boss, difficulty and kill or wipe.
 - **Threat in the meter.** A bar along the bottom of the meter shows your
-  threat on your target, coloured by danger (it says "Not in combat" or
-  "No enemy targeted" when idle). Click it for the whole group's threat; a
-  separate threat window is optional. A pull warning (mark + sound) at a
-  threshold you choose.
+  threat on the enemy you're most at risk on: your target, your focus or
+  any enemy with a nameplate (so mobs pulled by AoE count; "+2" means two
+  more mobs you're on). Numbers and colours are the game's own, as on the
+  target frame: your % of the tank's threat (you pull at 110% in melee,
+  130% at range), or your lead over second place while tanking; grey,
+  yellow, orange, red. After the fight the last reading stays, dimmed.
+  Click it for the whole group's threat; a separate threat window is
+  optional. A pull warning (mark + sound) at a threshold you choose.
 - **Edit Mode.** Open Edit Mode and both windows appear with sample bars and
   Blizzard's blue selection frame, so you can place and size them even when
   locked or out of combat.

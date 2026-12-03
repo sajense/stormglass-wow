@@ -332,12 +332,11 @@ tests["bars show spec icons, or class icons"] = function()
     assert(wow.isSecret(bar(SG, 1).Icon.texture), "secret spec icon passed to the game")
 end
 
-tests["out of combat DPS is total over fight length"] = function()
+tests["live per-second is the game's own, like Blizzard's meter"] = function()
     local SG = boot()
-    -- the server's per-second keeps falling after combat (mock: amount / 10)
     wow.setLive("Current", "DamageDone", { { name = "Me", amount = 47, isPlayer = true } }, false, 7)
     SG.Window:Refresh()
-    assert(text(bar(SG, 1).Value) == "47 (6.7)", text(bar(SG, 1).Value))
+    assert(text(bar(SG, 1).Value) == "47 (4.7)", text(bar(SG, 1).Value))
 end
 
 tests["clicking a bar opens its breakdown"] = function()
@@ -387,7 +386,7 @@ tests["threat is a meter mode"] = function()
     wow.units.target = { exists = true, hostile = true, combat = true, name = "Ogre" }
     wow.threat.player = { true, 3, 100, 100, 5000 }
     SG.Window:SetMode("Threat")
-    assert(text(bar(SG, 1).Name) == "1. Me" and text(bar(SG, 1).Value) == "100%", text(bar(SG, 1).Value))
+    assert(text(bar(SG, 1).Name) == "1. Me" and text(bar(SG, 1).Value) == "120%", text(bar(SG, 1).Value))
     wow.units.target = nil
     SG.Window:Refresh()
     assert(meter(SG).Body.Empty.text == "Target an enemy you're fighting")
@@ -419,12 +418,16 @@ tests["threat bar in the meter"] = function()
     SG.Window:UpdateThreatBar()
     assert(text(tb.Name) == "Boar" and text(tb.Value) == "Not in combat")
     wow.units.target.combat = true
-    wow.threat.player = { false, 1, 72, 72, 100 }
+    wow.threat.player = { false, 1, 72, 79, 100 }
     wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
-    assert(text(tb.Value) == "72%" and tb.StatusBar.value == 72)
+    assert(text(tb.Value) == "79%", "raw % of the tank's threat, like Blizzard's: " .. text(tb.Value))
+    assert(tb.StatusBar.value == 72, "bar fills by the scaled value")
+    assert(tb.StatusBar.Fill.color[1] == 1 and tb.StatusBar.Fill.color[2] == 1, "yellow: above the tank")
     wow.threat.player = { true, 3, 100, 100, 100 }
+    wow.lead.player = 135
     wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
-    assert(text(tb.Value) == "Tanking")
+    assert(text(tb.Value) == "135%", "tanking: lead over second place")
+    assert(tb.StatusBar.Fill.color[2] == 0, "red: holding aggro")
     tb.scripts.OnClick(tb)
     assert(SG.db.window.mode == "Threat", "click: group threat view")
     tb.scripts.OnClick(tb)
@@ -478,6 +481,39 @@ end
 
 tests["timer looks like Blizzard's"] = function()
     assert(_G.Stormglass.Skin.Timer(22) == "[00:22] " and _G.Stormglass.Skin.Timer(3725) == "[1:02:05] ")
+end
+
+tests["threat bar follows the mob you're most at risk on"] = function()
+    local SG = boot()
+    wow.units.target = { exists = true, hostile = true, combat = true, name = "Boar" }
+    wow.threat.player = { false, 0, 40, 40, 10 }
+    wow.units.nameplate3 = { exists = true, hostile = true, combat = true, name = "Wolf" }
+    wow.mobThreat.nameplate3 = { true, 3, 100, 100, 50 }
+    SG.Window:UpdateThreatBar()
+    local tb = meter(SG).ThreatBar
+    assert(text(tb.Name) == "Wolf  +1", "AoE pulled a mob you aren't targeting: " .. text(tb.Name))
+    wow.units.nameplate3 = nil
+    wow.threat.player = { false, 1, 96, 105, 10 }
+    wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    assert(text(tb.Name) == "Boar" and #wow.sounds == 1, "warned on the target")
+end
+
+tests["threat bar keeps the last reading after the fight"] = function()
+    local SG = boot()
+    wow.units.target = { exists = true, hostile = true, combat = true, name = "Boar" }
+    wow.threat.player = { false, 1, 72, 79, 100 }
+    SG.Window:UpdateThreatBar()
+    wow.units.target = nil
+    wow.fire("PLAYER_TARGET_CHANGED")
+    local tb = meter(SG).ThreatBar
+    assert(text(tb.Name) == "Boar" and text(tb.Value) == "79%" and tb.alpha == 0.6, "held, dimmed")
+end
+
+tests["tanks see orange on a mob they lost"] = function()
+    local SG = boot()
+    wow.playerRole = "TANK"
+    local c = SG.Threat.Color(0, false)
+    assert(c[1] == 1 and c[2] == 0.6, "orange")
 end
 
 tests["history keeps only the newest fights"] = function()

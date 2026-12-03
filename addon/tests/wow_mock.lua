@@ -91,6 +91,7 @@ function M.reset()
     M.meter = { live = {}, sessions = {}, sources = {}, available = {}, liveSpells = {} }
     M.secretNames, M.secretRoles, M.playerRole = false, false, nil
     M.cvars, M.callbacks = {}, {}
+    M.lead, M.mobThreat = {}, {}
 end
 
 -- meter helpers -------------------------------------------------------------
@@ -235,7 +236,19 @@ function M.install(env)
         return r
     end
     env.UnitClass = function(u) local c = unit(u).class or "WARRIOR" return c, c end
-    env.UnitDetailedThreatSituation = function(u)
+    -- Blizzard's threat colours (grey, yellow, orange, red)
+    local THREAT = { [0] = { 0.69, 0.69, 0.69 }, { 1, 1, 0.47 }, { 1, 0.6, 0 }, { 1, 0, 0 } }
+    env.GetThreatStatusColor = function(s)
+        assert(not M.isSecret(s), "GetThreatStatusColor doesn't take secrets from add-ons")
+        local c = THREAT[s] return c[1], c[2], c[3]
+    end
+    env.UnitThreatPercentageOfLead = function(u) return M.lead[u] or 120 end
+    env.UnitDetailedThreatSituation = function(u, mob)
+        if mob and mob ~= "target" then
+            local t = M.mobThreat[mob]
+            if not t then return end
+            return t[1], t[2], t[3], t[4], t[5]
+        end
         local t = M.threat[u]
         if not t then return end
         return t[1], t[2], t[3], t[4], t[5]
