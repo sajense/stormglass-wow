@@ -416,6 +416,24 @@ function W.TimerSeconds(view)
     return st and S.Try(C_DamageMeter.GetSessionDurationSeconds, st)
 end
 
+-- Aggro glow on player bars (option), live views only: Threat mode has its
+-- own colours and a saved fight is history.
+function W:UpdateAggro()
+    local f = self.frame
+    if not f or not f.bars then return end
+    local on = cfg().aggroGlow and not self.preview and cfg().mode ~= "Threat" and type(self.view) ~= "table"
+    local units = on and SG.Threat.GroupUnits()
+    for _, b in ipairs(f.bars) do
+        local color = on and b:IsShown() and b.row and SG.Threat.AggroColor(SG.Threat.UnitForRow(b.row, units))
+        if color then
+            b.Aggro:SetVertexColor(color[1], color[2], color[3])
+            b.Aggro:Show()
+        else
+            b.Aggro:Hide()
+        end
+    end
+end
+
 function W:Refresh()
     local f = self.frame
     if not f or not f:IsShown() then return end
@@ -433,6 +451,7 @@ function W:Refresh()
     end
     self:UpdateThreatBar()
     K.Fill(f, self:Rows(), empty)
+    self:UpdateAggro()
     -- The small session button: narrow for one letter, like Blizzard's.
     local label = f.Session.SessionName:GetText() or ""
     f.Session:SetWidth(#label > 1 and 32 or 18)

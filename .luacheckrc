@@ -50,6 +50,8 @@ files["addon/Stormglass"] = {
         "UnitDetailedThreatSituation",
         "UnitExists",
         "UnitGroupRolesAssigned",
+        "UnitThreatSituation",
+        "UnitTokenFromGUID",
         "UnitGUID",
         "UnitIsUnit",
         "UnitName",

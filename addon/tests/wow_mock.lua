@@ -66,6 +66,7 @@ local function newRegion(kind, name, parent)
     function methods:SetTexture(tex) self.texture, self.atlas = tex, nil end
     function methods:SetAtlas(a) self.atlas, self.texture = a, nil end
     function methods:SetVertexColor(red, green, blue) self.color = { red, green, blue } end
+    function methods:SetBlendMode(m) self.blend = m end
     function methods:SetupMenu(gen) self.menu = gen end
     function methods:OverrideText(s) self.text = s end
     function methods:IsMenuOpen() return false end
@@ -242,6 +243,17 @@ function M.install(env)
     env.GetThreatStatusColor = function(s)
         assert(not M.isSecret(s), "GetThreatStatusColor doesn't take secrets from add-ons")
         local c = THREAT[s] return c[1], c[2], c[3]
+    end
+    M.situation = {}   -- unit -> status (UnitThreatSituation)
+    env.UnitThreatSituation = function(u)
+        assert(not M.isSecret(u), "UnitThreatSituation doesn't take secrets from add-ons")
+        return M.situation[u]
+    end
+    M.guidUnits = {}   -- guid -> unit token
+    env.UnitTokenFromGUID = function(g)
+        local u = M.guidUnits[M.reveal(g)]
+        if u and M.secretIdentity then return M.secret(u) end
+        return u
     end
     env.UnitThreatPercentageOfLead = function(u) return M.lead[u] or 120 end
     env.UnitDetailedThreatSituation = function(u, mob)

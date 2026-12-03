@@ -31,6 +31,57 @@ local function isPlayerTank()
     return not S.IsSecret(r) and r == "TANK"
 end
 
+-- Aggro on a meter bar ------------------------------------------------------
+
+-- The unit for a meter row: by its GUID (hidden in combat, but the game
+-- still turns it into a unit token), else a group member by name. In
+-- restricted content both can be hidden: then nil, and no glow rather than
+-- a wrong one.
+local function groupUnits()
+    local units = { "player" }
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do units[#units + 1] = "raid" .. i end
+    elseif IsInGroup() then
+        for i = 1, GetNumSubgroupMembers() do units[#units + 1] = "party" .. i end
+    end
+    return units
+end
+
+function T.UnitForRow(row, units)
+    if row.isPlayer then return "player" end
+    -- The game turns even a hidden GUID into a unit token, readable unless
+    -- unit identities are restricted.
+    local guid = row.source and row.source.guid
+    if guid then
+        local u = UnitTokenFromGUID(guid)
+        if u and not S.IsSecret(u) then return u end
+    end
+    local name = row.name
+    if not name or S.IsSecret(name) then return nil end
+    for _, u in ipairs(units or groupUnits()) do
+        local n, realm = UnitName(u)
+        if n and not S.IsSecret(n) and not S.IsSecret(realm)
+            and (n == name or (realm and realm ~= "" and n .. "-" .. realm == name)) then
+            return u
+        end
+    end
+    return nil
+end
+
+-- The glow colour for a unit with aggro on anything (like the raid frames'
+-- aggro highlight), or nil: no aggro, a tank doing its job, or hidden.
+function T.AggroColor(unit)
+    if not unit then return nil end
+    local status = UnitThreatSituation(unit)
+    if S.IsSecret(status) or not status or status < 1 then return nil end
+    local role = UnitGroupRolesAssigned(unit)
+    if not S.IsSecret(role) and role == "TANK" then return nil end
+    local r, g, b = GetThreatStatusColor(status)
+    return { r, g, b }
+end
+
+function T.GroupUnits() return groupUnits() end
+
 -- The game's threat colour for a status (0-3); neutral when hidden.
 function T.Color(status, isTanking, scaled)
     if S.IsSecret(status) or status == nil then return K.DEFAULT_COLOR end
@@ -339,6 +390,7 @@ function T:Update()
     self.summary = self:Summary()
     self:Refresh()
     SG.Window:UpdateThreatBar(self.summary)
+    SG.Window:UpdateAggro()
     if SG.db.window.mode == "Threat" then SG.Window.dirty = true end
     self.summary = nil
 end

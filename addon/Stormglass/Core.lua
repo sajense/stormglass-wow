@@ -18,6 +18,7 @@ local DEFAULTS = {
         backgroundAlpha = 0.6,
         autoHide = false,      -- hide out of combat when not in a group
         threatBar = true,      -- your threat on your target, along the bottom
+        aggroGlow = false,     -- glow on players with aggro, like raid frames
         point = { "RIGHT", "UIParent", "RIGHT", -40, -120 },
     },
     threat = {

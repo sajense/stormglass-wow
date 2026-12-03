@@ -747,6 +747,45 @@ tests["threat turns yellow from the warning threshold"] = function()
     assert(c(0, false, wow.secret(99))[2] == grey[2], "secret: game colour")
 end
 
+tests["aggro glow on player bars"] = function()
+    local SG = boot()
+    SG.db.window.aggroGlow = true
+    wow.group.members = { { unit = "party1" }, { unit = "party2" } }
+    wow.units.party1 = { exists = true, name = "Harald", role = "HEALER" }
+    wow.units.party2 = { exists = true, name = "Tanky", role = "TANK" }
+    wow.situation = { party1 = 3, party2 = 3, player = 1 }
+    wow.guidUnits = { ["P-2"] = "party1", ["P-3"] = "party2" }
+    wow.combat = true   -- the meter hides GUIDs and names
+    wow.setLive("Current", "HealingDone", { { name = "Me", amount = 50, guid = "Player-1", isPlayer = true },
+        { name = "Harald", amount = 40, guid = "P-2" }, { name = "Tanky", amount = 5, guid = "P-3" } }, true)
+    SG.Window:SetMode("HealingDone")
+    local red, yellow = { _G.GetThreatStatusColor(3) }, { _G.GetThreatStatusColor(1) }
+    assert(bar(SG, 1).Aggro.shown and bar(SG, 1).Aggro.color[2] == yellow[2], "you: yellow")
+    assert(bar(SG, 2).Aggro.shown and bar(SG, 2).Aggro.color[2] == red[2], "healer with aggro: red")
+    assert(not bar(SG, 3).Aggro.shown, "a tank tanking doesn't glow")
+    wow.situation.party1 = 0
+    SG.Threat:Update()
+    assert(not bar(SG, 2).Aggro.shown, "glow follows threat updates")
+    wow.situation.party1 = wow.secret(3)
+    SG.Threat:Update()
+    assert(not bar(SG, 2).Aggro.shown, "hidden status: no glow")
+    wow.situation.party1 = 3
+    wow.secretIdentity = true
+    SG.Threat:Update()
+    assert(bar(SG, 1).Aggro.shown and not bar(SG, 2).Aggro.shown, "restricted identities: only your own bar")
+    wow.secretIdentity = false
+    -- out of combat the name works too
+    wow.guidUnits = {}
+    wow.combat = false
+    wow.setLive("Current", "HealingDone", { { name = "Me", amount = 50, guid = "Player-1", isPlayer = true },
+        { name = "Harald", amount = 40, guid = "P-2" } }, false)
+    SG.Window:Refresh()
+    assert(bar(SG, 2).Aggro.shown, "found by name")
+    SG.db.window.aggroGlow = false
+    SG.Window:Refresh()
+    assert(not bar(SG, 1).Aggro.shown, "option off")
+end
+
 tests["history keeps only the newest fights"] = function()
     local SG = boot()
     SG.db.history.keep = 5
