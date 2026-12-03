@@ -67,17 +67,31 @@ ends, which is when history and the scorecard are built.
      `https://github.com/sajense/stormglass-wow/releases/latest/download/stormglass-decky.zip`
   4. Open Stormglass in the Decky menu, check your WoW folder is listed, and
      press **Install**.
-- **Manually:** download `Stormglass.zip` from the
-  [latest release](https://github.com/sajense/stormglass-wow/releases/latest)
-  and unzip it into WoW's AddOns folder (below).
+- **Manually:** see below.
 
-Or copy the `addon/Stormglass` folder into WoW's AddOns folder (Forever shares
-the retail one):
+### Manual install
 
-- **Windows:** `C:\Program Files (x86)\World of Warcraft\_retail_\Interface\AddOns\`
-- **macOS:** `/Applications/World of Warcraft/_retail_/Interface/AddOns/`
-- **Steam Deck (Proton):** inside the Wine prefix of your Battle.net install,
-  `.../drive_c/Program Files (x86)/World of Warcraft/_retail_/Interface/AddOns/`
+1. Open the [latest release](https://github.com/sajense/stormglass-wow/releases/latest)
+   and download **`Stormglass.zip`** under *Assets* (not "Source code", which
+   is the whole project and won't load as an add-on).
+2. Close WoW, or be ready to restart it.
+3. Unzip it into WoW's `Interface/AddOns` folder:
+   - **Windows:** `C:\Program Files (x86)\World of Warcraft\_retail_\Interface\AddOns\`
+   - **macOS:** `/Applications/World of Warcraft/_retail_/Interface/AddOns/`
+   - **Steam Deck (Proton):** inside the Wine prefix of your Battle.net install,
+     `.../drive_c/Program Files (x86)/World of Warcraft/_retail_/Interface/AddOns/`
+
+   If your install has a `_forever_` folder, use that one instead of
+   `_retail_`. If `Interface` or `AddOns` doesn't exist yet, create it.
+4. Check the result: the file should be at
+   `AddOns/Stormglass/Stormglass.toc`. If you see
+   `AddOns/Stormglass/Stormglass/Stormglass.toc` (a folder inside a folder),
+   move the inner `Stormglass` folder up one level.
+5. Start WoW. At character select, **AddOns** (bottom left) should list
+   Stormglass, ticked. In game, type `/storm` to show or hide the meter.
+
+To update, delete the old `Stormglass` folder and repeat. Developers can also
+copy `addon/Stormglass` from this repository instead of the zip.
 
 ## Commands
 
