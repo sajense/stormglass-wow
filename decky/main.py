@@ -86,6 +86,9 @@ class Plugin:
                 self.latest and self.latest.get("pluginUrl")
                 and core.is_newer(self.latest["version"], decky.DECKY_PLUGIN_VERSION)),
             "justUpdated": self.just_updated,
+            # Panels from v0.1.1-v0.1.2 read this list; an empty one keeps them
+            # from crashing if Steam still shows the old panel after an update.
+            "addons": [],
         }
 
     async def install(self):
