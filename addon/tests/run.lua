@@ -722,6 +722,17 @@ tests["a hidden GUID is found through the group by name"] = function()
     assert(text(SG.Breakdown.frame.bars[1].Name) == "Spell 6")
 end
 
+tests["threat turns yellow from the warning threshold"] = function()
+    local SG = boot()
+    local c = SG.Threat.Color
+    local grey, yellow = { GetThreatStatusColor(0) }, { GetThreatStatusColor(1) }
+    assert(c(0, false, 50)[1] == grey[1] and c(0, false, 50)[2] == grey[2])
+    assert(c(0, false, 92)[2] == yellow[2] and c(0, false, 92)[1] == yellow[1])
+    SG.db.threat.warnAt = 95
+    assert(c(0, false, 92)[2] == grey[2])
+    assert(c(0, false, wow.secret(99))[2] == grey[2], "secret: game colour")
+end
+
 tests["history keeps only the newest fights"] = function()
     local SG = boot()
     SG.db.history.keep = 5
