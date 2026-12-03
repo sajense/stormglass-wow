@@ -305,6 +305,7 @@ function W:UpdateShown()
     end
     local was = self.frame and self.frame:IsShown()
     if self.frame then self.frame:SetShown(show) end
+    if not show and SG.Breakdown and SG.Breakdown.owner == self then SG.Breakdown:Close() end
     -- Only redraw when the window appears: entering or leaving combat
     -- must not re-read the live numbers (see the meter event filter).
     if show and not was then self:Refresh() end
@@ -537,21 +538,37 @@ SG:RegisterModule("Window", Main)
 local OWN = { shown = true, mode = true, width = true, height = true, point = true, collapsed = true,
               threatBar = true }
 
+-- Where a new window goes: left of the main window, top-aligned (window 3
+-- further left); to its right when there's no room. Clamping keeps it on
+-- screen either way.
+local function besideMain(i, width)
+    local f = Main.frame
+    local left, top, right = f and f:GetLeft(), f and f:GetTop(), f and f:GetRight()
+    if not left or not top or not right then
+        return { "CENTER", "UIParent", "CENTER", (i - 2) * 40, (i - 2) * -40 }
+    end
+    local gap, step = 10, width + 10
+    local x = left - step * (i - 1)
+    if x < 0 then x = right + gap + step * (i - 2) end
+    return { "TOPLEFT", "UIParent", "BOTTOMLEFT", math.floor(x + 0.5), math.floor(top + 0.5) }
+end
+
 local function extraCfg(i)
     local list = SG.db.extraWindows
     local c = list[i - 1]
     if not c then
         local main = SG.db.window
-        local p = main.point or {}
-        -- Next to the main window, so it can be found.
         c = { shown = true, mode = i == 2 and "HealingDone" or "DamageTaken", width = main.width,
-              height = main.height, collapsed = false, threatBar = false,
-              point = { p[1] or "RIGHT", "UIParent", p[3] or p[1] or "RIGHT",
-                        (p[4] or -40) - (i - 1) * 20, (p[5] or -120) - (i - 1) * 20 } }
+              height = main.height, collapsed = false, threatBar = false, point = besideMain(i, main.width) }
         list[i - 1] = c
     end
     for k in pairs(c) do if not OWN[k] then c[k] = nil end end
     return setmetatable(c, { __index = function(_, k) return SG.db.window[k] end })
+end
+
+-- A window shown while Edit Mode is open joins in (sample bars, selection).
+local function joinEditMode()
+    if SG.editMode and SG.EditMode and SG.EditMode.Enter then SG.EditMode:Enter() end
 end
 
 local function spawn(i)
@@ -577,10 +594,14 @@ end
 function SG.ShowNewWindow()
     for i = 2, SG.MAX_WINDOWS do
         local w = Windows[i]
-        if w and not w.Cfg().shown then w:SetShown(true) return w end
+        if w and not w.Cfg().shown then w:SetShown(true) joinEditMode() return w end
     end
     for i = 2, SG.MAX_WINDOWS do
-        if not Windows[i] then return spawn(i) end
+        if not Windows[i] then
+            local w = spawn(i)
+            joinEditMode()
+            return w
+        end
     end
     return nil
 end

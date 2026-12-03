@@ -37,6 +37,9 @@ local function newRegion(kind, name, parent)
     function methods:Hide() self.shown = false end
     function methods:SetShown(v) self.shown = v and true or false end
     function methods:IsShown() return self.shown end
+    function methods:GetLeft() local r = rawget(self, "rect") return r and r[1] end
+    function methods:GetTop() local r = rawget(self, "rect") return r and r[2] end
+    function methods:GetRight() local r = rawget(self, "rect") return r and r[3] end
     function methods:SetPoint(...) self.points[#self.points + 1] = { ... } end
     function methods:ClearAllPoints() self.points = {} end
     function methods:GetPoint(i)

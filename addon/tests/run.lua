@@ -843,6 +843,37 @@ tests["a breakdown opens beside the window it came from"] = function()
     assert(SG.Breakdown.frame.shown)
 end
 
+tests["a new window opens beside the main one, not on top of it"] = function()
+    local SG = boot()
+    meter(SG).rect = { 1500, 600, 1800 }   -- left, top, right
+    local w2 = SG.ShowNewWindow()
+    local p = w2.Cfg().point
+    assert(p[1] == "TOPLEFT" and p[4] == 1500 - 310 and p[5] == 600, "left of the main window")
+    meter(SG).rect = { 100, 600, 400 }
+    local w3 = SG.ShowNewWindow()
+    assert(w3.Cfg().point[4] == 400 + 10 + 310, "no room on the left: to the right")
+end
+
+tests["hiding a window closes its breakdown"] = function()
+    local SG = boot()
+    wow.setLive("Current", "HealingDone", { { name = "Bob", amount = 300, guid = "P-2" } }, false, 10)
+    wow.setLiveSpells("Current", "HealingDone", "P-2", { { spellID = 6, amount = 300 } })
+    local w2 = SG.ShowNewWindow()
+    w2.frame.bars[1].scripts.OnClick(w2.frame.bars[1])
+    assert(SG.Breakdown.frame.shown)
+    w2:SetShown(false)
+    assert(not SG.Breakdown.frame.shown, "not left floating")
+end
+
+tests["a window opened in Edit Mode shows sample bars"] = function()
+    local SG = boot()
+    SG.EditMode:Enter()
+    local w2 = SG.ShowNewWindow()
+    assert(w2.preview, "sample bars")
+    SG.EditMode:Exit()
+    assert(not w2.preview)
+end
+
 tests["history keeps only the newest fights"] = function()
     local SG = boot()
     SG.db.history.keep = 5
