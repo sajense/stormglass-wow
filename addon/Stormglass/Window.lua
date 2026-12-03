@@ -365,8 +365,10 @@ function W:UpdateThreatBar(summary)
     local held = false
     if s.active then
         self.lastThreat = s
-    elseif self.lastThreat and not InCombatLockdown() then
-        -- After the fight: keep the last reading, dimmed, until the next one.
+    elseif self.lastThreat then
+        -- No live reading (target died or lost, fight over): keep the last
+        -- one, dimmed, until the next. Not only after combat: showing the
+        -- empty bar in between would wipe the portrait for good.
         s, held = self.lastThreat, true
     end
     if not s.active then

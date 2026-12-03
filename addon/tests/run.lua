@@ -678,6 +678,20 @@ tests["threat bar shows the enemy's portrait"] = function()
     assert(tb.Icon.portrait == "target" and tb.alpha == 0.6, "held reading keeps the last portrait")
 end
 
+tests["threat portrait survives losing the target in combat"] = function()
+    local SG = boot()
+    wow.combat = true
+    wow.units.target = { exists = true, hostile = true, combat = true, name = "Boar" }
+    wow.threat.player = { true, 3, 100, 100, 1 }
+    SG.Window:UpdateThreatBar()
+    wow.units.target = nil
+    SG.Window:UpdateThreatBar()       -- mob died, still in combat
+    wow.combat = false
+    SG.Window:UpdateThreatBar()       -- fight over
+    local tb = meter(SG).ThreatBar
+    assert(tb.Icon.texture == "portrait:target" and tb.alpha == 0.6, "portrait kept through combat end")
+end
+
 tests["other players' breakdown works after combat on bars drawn in combat"] = function()
     local SG = boot()
     wow.combat = true
@@ -725,7 +739,7 @@ end
 tests["threat turns yellow from the warning threshold"] = function()
     local SG = boot()
     local c = SG.Threat.Color
-    local grey, yellow = { GetThreatStatusColor(0) }, { GetThreatStatusColor(1) }
+    local grey, yellow = { _G.GetThreatStatusColor(0) }, { _G.GetThreatStatusColor(1) }
     assert(c(0, false, 50)[1] == grey[1] and c(0, false, 50)[2] == grey[2])
     assert(c(0, false, 92)[2] == yellow[2] and c(0, false, 92)[1] == yellow[1])
     SG.db.threat.warnAt = 95
