@@ -16,6 +16,9 @@ meter is missing.
   the fight from the button by the cog: current, overall, or any saved
   fight. Drag the bottom-right corner to resize; the collapse button folds
   it to its header. Your own bar stays visible even when you're further down.
+- **Up to three windows,** like the game's meter: cog → *Show New Window*.
+  Each keeps its own mode (say damage, healing and interrupts side by side),
+  fight and place; *Hide Window* puts one away.
 - **Breakdown.** Click a bar for that player's spells, with icons, bars and
   "amount (per second) %", beside the meter like the game's. In combat
   your own bar opens; others open once combat ends (the game hides their
@@ -100,7 +103,6 @@ plan. Next up:
 - Death recap with healing and mitigation (`C_DeathRecap`)
 - Per-target breakdown of a spell where the API gives it
 - Nameplate threat borders and a tank view of every mob
-- Second meter window, docked to the first
 - Keybinds and a minimap button
 - Gamepad navigation for the windows (the settings page already works)
 
