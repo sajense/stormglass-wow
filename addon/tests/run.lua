@@ -52,7 +52,8 @@ local function sampleFight(id)
             { name = "Bob", guid = "P-2", amount = 50000, class = "MAGE" },
         },
         AvoidableDamageTaken = {
-            { name = "Bob", guid = "P-2", amount = 9000, spells = { { spellID = 77, amount = 9000, avoidable = true } } },
+            { name = "Bob", guid = "P-2", amount = 9000,
+              spells = { { spellID = 77, amount = 9000, avoidable = true } } },
             { name = "Me", guid = "P-1", amount = 1000 },
         },
         Interrupts = { { name = "Me", guid = "P-1", amount = 3 } },
@@ -113,11 +114,10 @@ tests["fight is saved when combat ends, with boss context"] = function()
 end
 
 tests["saved fights survive a relog"] = function()
-    local SG = boot()
+    boot()
     sampleFight(1)
     wow.fire("PLAYER_REGEN_ENABLED")
-    local db = _G.StormglassDB
-    SG = boot(db)
+    local SG = boot(_G.StormglassDB)
     assert(#SG.History:Fights() == 1)
     slash("fight 1")
     assert(SG.Window.view == 1)

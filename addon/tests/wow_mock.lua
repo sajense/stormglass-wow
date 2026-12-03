@@ -54,7 +54,7 @@ local function newRegion(kind, name, parent)
         self.value = v
     end
     function methods:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
-    function methods:SetStatusBarColor(r, g, b) self.color = { r, g, b } end
+    function methods:SetStatusBarColor(red, green, blue) self.color = { red, green, blue } end
     function methods:CreateFontString() return newRegion("FontString", nil, self) end
     function methods:CreateTexture() return newRegion("Texture", nil, self) end
     function methods:GetID() return self.id end
@@ -128,7 +128,7 @@ end
 function M.install(env)
     env.issecretvalue = M.isSecret
     env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-    env.unpack = env.unpack or table.unpack
+    env.unpack = env.unpack or table.unpack -- luacheck: ignore 143
     env.GetServerTime = os.time
     env.print = function(...)
         local parts = {}
