@@ -477,7 +477,7 @@ tests["bars redraw on meter events, not on a timer"] = function()
 end
 
 tests["timer looks like Blizzard's"] = function()
-    assert(Stormglass.Skin.Timer(22) == "[00:22] " and Stormglass.Skin.Timer(3725) == "[1:02:05] ")
+    assert(_G.Stormglass.Skin.Timer(22) == "[00:22] " and _G.Stormglass.Skin.Timer(3725) == "[1:02:05] ")
 end
 
 tests["history keeps only the newest fights"] = function()
@@ -500,7 +500,7 @@ tests["saved fight view derives DPS from duration"] = function()
 end
 
 local function threatSetup(secret)
-    Stormglass.db.threat.enabled = true
+    _G.Stormglass.db.threat.enabled = true
     wow.units.target = { exists = true, hostile = true, combat = true, name = "Ogre" }
     wow.group.members = { { unit = "party1" } }
     wow.units.party1 = { exists = true, name = "Tank", role = "TANK", class = "WARRIOR" }
