@@ -26,6 +26,7 @@ files["addon/Stormglass"] = {
         "GetInstanceInfo",
         "GetClassAtlas",
         "GetServerTime",
+        "GetThreatStatusColor",
         "GetNumGroupMembers",
         "GetNumSubgroupMembers",
         "InCombatLockdown",
@@ -47,6 +48,7 @@ files["addon/Stormglass"] = {
         "UnitGUID",
         "UnitIsUnit",
         "UnitName",
+        "UnitThreatPercentageOfLead",
         "wipe",
     },
 }
