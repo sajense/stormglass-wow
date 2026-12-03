@@ -48,7 +48,6 @@ files["addon/Stormglass"] = {
         "UnitGUID",
         "UnitIsUnit",
         "UnitName",
-        "UnitThreatPercentageOfLead",
         "wipe",
     },
 }

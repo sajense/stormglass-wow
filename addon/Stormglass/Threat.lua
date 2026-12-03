@@ -1,12 +1,13 @@
 -- Stormglass: threat, for the meter's threat bar and Threat view and the
 -- optional threat window.
 --
--- Numbers and colours follow Blizzard's own target-frame threat display:
--- the number is your raw share of the tank's threat while you aren't
--- tanking (you pull at 110% in melee, 130% at range) and your lead over
--- second place while you are; the colour is GetThreatStatusColor(status):
--- grey below the tank, yellow above it, orange about to take or losing
--- aggro, red holding it. Bars fill by the scaled value (100 = you pull).
+-- The number is the scaled percentage: 100% when you hold aggro, and how
+-- close you are to pulling it otherwise (100% = you pull). (Blizzard's
+-- target frame shows the lead over second place while tanking, which is 0
+-- solo and jumps to hundreds when someone else joins: not useful here.)
+-- Colours are the game's own, GetThreatStatusColor(status): grey below the
+-- tank, yellow above it, orange about to take or losing aggro, red holding
+-- it.
 --
 -- UnitDetailedThreatSituation works per (unit, mob) pair; there is no full
 -- threat list. Against some enemies (bosses especially) the values are
@@ -39,14 +40,9 @@ function T.Color(status, isTanking)
     return { r, g, b }
 end
 
--- The number Blizzard shows: lead over second place while tanking,
--- otherwise raw percent of the tank's threat. May be secret.
-function T.Display(unit, mob, isTanking, raw)
-    if not S.IsSecret(isTanking) and isTanking then
-        local lead = UnitThreatPercentageOfLead(unit, mob)
-        if S.Present(lead) then return lead end
-    end
-    return raw
+-- The number shown: the scaled percentage (may be secret).
+function T.Display(scaled)
+    return scaled
 end
 
 -- Plain role, or nil when unknown or secret.
@@ -107,7 +103,7 @@ function T:Rows(mob)
         end)
     end
     for _, r in ipairs(rows) do
-        r.pct = T.Display(r.unit, mob, r.isTanking, r.raw)
+        r.pct = T.Display(r.scaled)
         r.color = T.Color(r.status, r.isTanking)
     end
     return rows, plain
@@ -166,7 +162,7 @@ function T:Summary()
         best.active = true
         best.target = UnitName(best.unit)
         best.others = count - 1
-        best.pct = T.Display("player", best.unit, best.isTanking, best.raw)
+        best.pct = T.Display(best.scaled)
         best.color = T.Color(best.status, best.isTanking)
         return best
     end

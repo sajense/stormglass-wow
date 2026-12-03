@@ -25,9 +25,8 @@ meter is missing.
 - **Threat in the meter.** A bar along the bottom of the meter shows your
   threat on the enemy you're most at risk on: your target, your focus or
   any enemy with a nameplate (so mobs pulled by AoE count; "+2" means two
-  more mobs you're on). Numbers and colours are the game's own, as on the
-  target frame: your % of the tank's threat (you pull at 110% in melee,
-  130% at range), or your lead over second place while tanking; grey,
+  more mobs you're on). 100% while you hold aggro; otherwise how close you
+  are to pulling it (100% = you pull). Colours are the game's own: grey,
   yellow, orange, red. After the fight the last reading stays, dimmed.
   Click it for the whole group's threat; a separate threat window is
   optional. A pull warning (mark + sound) at a threshold you choose.

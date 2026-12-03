@@ -386,7 +386,7 @@ tests["threat is a meter mode"] = function()
     wow.units.target = { exists = true, hostile = true, combat = true, name = "Ogre" }
     wow.threat.player = { true, 3, 100, 100, 5000 }
     SG.Window:SetMode("Threat")
-    assert(text(bar(SG, 1).Name) == "1. Me" and text(bar(SG, 1).Value) == "120%", text(bar(SG, 1).Value))
+    assert(text(bar(SG, 1).Name) == "1. Me" and text(bar(SG, 1).Value) == "100%", text(bar(SG, 1).Value))
     wow.units.target = nil
     SG.Window:Refresh()
     assert(meter(SG).Body.Empty.text == "Target an enemy you're fighting")
@@ -420,13 +420,13 @@ tests["threat bar in the meter"] = function()
     wow.units.target.combat = true
     wow.threat.player = { false, 1, 72, 79, 100 }
     wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
-    assert(text(tb.Value) == "79%", "raw % of the tank's threat, like Blizzard's: " .. text(tb.Value))
+    assert(text(tb.Value) == "72%", "scaled %: how close to pulling: " .. text(tb.Value))
     assert(tb.StatusBar.value == 72, "bar fills by the scaled value")
     assert(tb.StatusBar.Fill.color[1] == 1 and tb.StatusBar.Fill.color[2] == 1, "yellow: above the tank")
     wow.threat.player = { true, 3, 100, 100, 100 }
-    wow.lead.player = 135
+    wow.lead.player = 0   -- solo: no second place
     wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
-    assert(text(tb.Value) == "135%", "tanking: lead over second place")
+    assert(text(tb.Value) == "100%", "tanking: 100%, not the lead over second place")
     assert(tb.StatusBar.Fill.color[2] == 0, "red: holding aggro")
     tb.scripts.OnClick(tb)
     assert(SG.db.window.mode == "Threat", "click: group threat view")
@@ -474,9 +474,12 @@ tests["bars redraw on meter events, not on a timer"] = function()
     wow.setLive("Current", "DamageDone", { { name = "Me", amount = 200 } }, false)
     wow.tick(meter(SG), 0.6)
     assert(text(bar(SG, 1).Value) == before, "no redraw without a meter event")
-    wow.fire("DAMAGE_METER_CURRENT_SESSION_UPDATED")
+    wow.fire("DAMAGE_METER_COMBAT_SESSION_UPDATED", wow.TYPES.DamageTaken, 0)
     wow.tick(meter(SG), 0.2)
-    assert(text(bar(SG, 1).Value) ~= before, "redraws on the event")
+    assert(text(bar(SG, 1).Value) == before, "a damage-taken update doesn't redraw damage done")
+    wow.fire("DAMAGE_METER_COMBAT_SESSION_UPDATED", wow.TYPES.DamageDone, 0)
+    wow.tick(meter(SG), 0.2)
+    assert(text(bar(SG, 1).Value) ~= before, "redraws on an update for the shown type")
 end
 
 tests["timer looks like Blizzard's"] = function()
@@ -506,7 +509,7 @@ tests["threat bar keeps the last reading after the fight"] = function()
     wow.units.target = nil
     wow.fire("PLAYER_TARGET_CHANGED")
     local tb = meter(SG).ThreatBar
-    assert(text(tb.Name) == "Boar" and text(tb.Value) == "79%" and tb.alpha == 0.6, "held, dimmed")
+    assert(text(tb.Name) == "Boar" and text(tb.Value) == "72%" and tb.alpha == 0.6, "held, dimmed")
 end
 
 tests["tanks see orange on a mob they lost"] = function()
@@ -514,6 +517,18 @@ tests["tanks see orange on a mob they lost"] = function()
     wow.playerRole = "TANK"
     local c = SG.Threat.Color(0, false)
     assert(c[1] == 1 and c[2] == 0.6, "orange")
+end
+
+tests["leaving combat doesn't re-read live numbers"] = function()
+    local SG = boot()
+    wow.combat = true
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 276 } }, false)
+    SG.Window:Refresh()
+    local before = text(bar(SG, 1).Value)
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 100 } }, false)
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    assert(text(bar(SG, 1).Value) == before)
 end
 
 tests["history keeps only the newest fights"] = function()
