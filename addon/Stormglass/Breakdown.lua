@@ -74,9 +74,8 @@ local function liveRows(source, modeKey, which)
             name = C_Spell.GetSpellName(sp.spellID), icon = C_Spell.GetSpellTexture(sp.spellID),
             amount = sp.totalAmount, perSecond = sp.amountPerSecond, max = data.maxAmount,
         }
-        if S.IsSecret(row.name) then
-            -- shown as is
-        elseif not row.name or row.name == "" then
+        -- A secret name is shown as is; a missing one falls back.
+        if not S.IsSecret(row.name) and (not row.name or row.name == "") then
             row.name = S.Or(sp.creatureName, "?")
         end
         if S.AllPlain(sp.totalAmount) then total = total + sp.totalAmount else plain = false end
