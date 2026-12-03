@@ -54,7 +54,8 @@ function B:Create()
     f:SetScript("OnShow", function() f:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
     f:SetScript("OnHide", function() f:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
     f:SetScript("OnEvent", function()
-        if f:IsShown() and not f:IsMouseOver() and not (SG.Window.frame and SG.Window.frame:IsMouseOver()) then
+        local owner = B.owner and B.owner.frame
+        if f:IsShown() and not f:IsMouseOver() and not (owner and owner:IsMouseOver()) then
             B:Close()
         end
     end)
@@ -159,7 +160,7 @@ end
 -- Flush against the meter on the side with more room, top-aligned; at
 -- least as tall as the meter, taller when there are more spells.
 function B:Place()
-    local f, meter = self.frame, SG.Window.frame
+    local f, meter = self.frame, (self.owner or SG.Window).frame
     f:ClearAllPoints()
     f:SetScale(meter:GetScale())
     local mx = meter:GetCenter() or 0
@@ -196,7 +197,7 @@ function B:Refresh()
     -- Grow to fit (between the meter's height and MAX_ROWS rows), then
     -- scroll the rest.
     self.rowCount = #rows
-    local meterH = SG.Window.frame:GetHeight()
+    local meterH = (self.owner or SG.Window).frame:GetHeight()
     local want = math.max(meterH, heightFor(math.min(math.max(#rows, 1), self.MAX_ROWS)))
     f:SetHeight(want)
     local cap = K.BarCapacity(f)
@@ -216,18 +217,21 @@ local function keyOf(row)
 end
 
 -- Toggle the breakdown for a meter bar's row.
-function B:Toggle(row, modeKey, view)
+function B:Toggle(row, modeKey, view, owner)
+    owner = owner or SG.Window
     self:Create()
     if not row or NO_BREAKDOWN[modeKey] or modeKey == "Threat" then return end
     local fight = type(view) == "table" and view or nil
     if fight and not row.spells then return end
     local key = keyOf(row)
     local o = self.open
-    if o and o.key == key and o.mode == modeKey and o.view == view and self.frame:IsShown() then
+    if o and o.key == key and o.mode == modeKey and o.view == view and self.owner == owner
+        and self.frame:IsShown() then
         self:Close()
         return
     end
     self.open = { row = row, key = key, mode = modeKey, view = view, fight = fight }
+    self.owner = owner
     self.offset = 0
     self:Place()
     self.frame:Show()
@@ -240,9 +244,9 @@ function B:Close()
 end
 
 -- The meter redrew: follow it, or close if its view or mode changed.
-function B:Follow(modeKey, view)
+function B:Follow(modeKey, view, window)
     local o = self.open
-    if not o then return end
+    if not o or (window and window ~= self.owner) then return end
     if o.mode ~= modeKey or o.view ~= view then self:Close() return end
     self:Refresh()
 end

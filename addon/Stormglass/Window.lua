@@ -10,16 +10,32 @@
 --     the game untouched.
 --   * a saved fight (a table from History): plain numbers, with a spell
 --     breakdown tooltip on each bar.
+--
+-- Like Blizzard's meter there can be up to three windows, each with its own
+-- mode, view, size and place. Window 1 (SG.Window) is the main one: Edit
+-- Mode, /storm and the threat bar. The others share its look settings.
 
 local _, SG = ...
 local S = SG.Secret
 local K = SG.Skin
-local W = {}
-SG:RegisterModule("Window", W)
+local Windows = {}   -- every window created; [1] is the main one
+SG.Windows = Windows
+SG.MAX_WINDOWS = 3
+
+-- Call fn(window) for every meter window.
+function SG.ForEachWindow(fn)
+    for i = 1, SG.MAX_WINDOWS do
+        if Windows[i] then fn(Windows[i]) end
+    end
+end
+
+local function NewWindow(index, cfgFn)
+local W = { index = index }
 
 W.view = "Current"   -- "Current", "Overall", or a fight table from History
 
-local function cfg() return SG.db.window end
+local function cfg() return cfgFn() end
+W.Cfg = cfg
 
 -- Rows -----------------------------------------------------------------------
 
@@ -226,8 +242,18 @@ function W:BuildHeader()
         root:CreateButton(SG.Source.String("DAMAGE_METER_RESET_ALL_SESSIONS", "Reset All Sessions"),
             function() SG.Source:ResetSessions() end)
         root:CreateButton("Forget saved fights", function() SG.History:Clear() end)
-        root:CreateButton("Hide meter (/storm to show)",
-            function() W:SetShown(false) SG.Options.Refresh() end)
+        if index == 1 then
+            root:CreateButton("Hide meter (/storm to show)",
+                function() W:SetShown(false) SG.Options.Refresh() end)
+        else
+            root:CreateButton(SG.Source.String("DAMAGE_METER_HIDE_WINDOW", "Hide Window"),
+                function() W:SetShown(false) end)
+        end
+        if SG.CanShowNewWindow() then
+            root:CreateDivider()
+            root:CreateButton(SG.Source.String("DAMAGE_METER_SHOW_NEW_WINDOW", "Show New Window"),
+                function() SG.ShowNewWindow() end)
+        end
     end)
 end
 
@@ -235,14 +261,14 @@ end
 
 function W:Create()
     if self.frame then return end
-    local f = K.Window("StormglassWindow", cfg())
+    local f = K.Window(index == 1 and "StormglassWindow" or ("StormglassWindow" .. index), cfg())
     self.frame = f
     self:BuildHeader()
     function f.OnResized() W:Refresh() end
     -- Click a bar for its spell breakdown, like Blizzard's meter.
     function f.OnBarCreated(_, b)
         b:SetScript("OnClick", function(bar)
-            if bar.row and not W.preview then SG.Breakdown:Toggle(bar.row, cfg().mode, W.view) end
+            if bar.row and not W.preview then SG.Breakdown:Toggle(bar.row, cfg().mode, W.view, W) end
         end)
     end
     f:SetScript("OnSizeChanged", function() W.dirty = true end)
@@ -279,6 +305,7 @@ function W:UpdateShown()
     end
     local was = self.frame and self.frame:IsShown()
     if self.frame then self.frame:SetShown(show) end
+    if not show and SG.Breakdown and SG.Breakdown.owner == self then SG.Breakdown:Close() end
     -- Only redraw when the window appears: entering or leaving combat
     -- must not re-read the live numbers (see the meter event filter).
     if show and not was then self:Refresh() end
@@ -395,8 +422,8 @@ function W:UpdateThreatBar(summary)
     b:Show()
 end
 
-function W:ShowFight(index)
-    local fight = SG.History:Get(index)
+function W:ShowFight(n)
+    local fight = SG.History:Get(n)
     if fight then self.view, self.held = fight, false end
     self:SetShown(true)
     self:Refresh()
@@ -455,7 +482,7 @@ function W:Refresh()
     -- The small session button: narrow for one letter, like Blizzard's.
     local label = f.Session.SessionName:GetText() or ""
     f.Session:SetWidth(#label > 1 and 32 or 18)
-    if SG.Breakdown then SG.Breakdown:Follow(modeKey, self.view) end
+    if SG.Breakdown then SG.Breakdown:Follow(modeKey, self.view, self) end
 end
 
 function W:OnLogin()
@@ -494,4 +521,95 @@ function W:OnLogin()
     SG.History:OnChange(function()
         if type(W.view) == "table" then W.dirty = true end
     end)
+end
+
+return W
+end
+
+-- Windows ----------------------------------------------------------------------
+
+local Main = NewWindow(1, function() return SG.db.window end)
+Windows[1] = Main
+SG:RegisterModule("Window", Main)
+
+-- Extra windows keep their own mode, view, size, place and shown state;
+-- everything else (scale, background, auto-hide, lock, aggro glow) reads
+-- through to the main window's settings. They have no threat bar.
+local OWN = { shown = true, mode = true, width = true, height = true, point = true, collapsed = true,
+              threatBar = true }
+
+-- Where a new window goes: left of the main window, top-aligned (window 3
+-- further left); to its right when there's no room. Clamping keeps it on
+-- screen either way.
+local function besideMain(i, width)
+    local f = Main.frame
+    local left, top, right = f and f:GetLeft(), f and f:GetTop(), f and f:GetRight()
+    if not left or not top or not right then
+        return { "CENTER", "UIParent", "CENTER", (i - 2) * 40, (i - 2) * -40 }
+    end
+    local gap, step = 10, width + 10
+    local x = left - step * (i - 1)
+    if x < 0 then x = right + gap + step * (i - 2) end
+    return { "TOPLEFT", "UIParent", "BOTTOMLEFT", math.floor(x + 0.5), math.floor(top + 0.5) }
+end
+
+local function extraCfg(i)
+    local list = SG.db.extraWindows
+    local c = list[i - 1]
+    if not c then
+        local main = SG.db.window
+        c = { shown = true, mode = i == 2 and "HealingDone" or "DamageTaken", width = main.width,
+              height = main.height, collapsed = false, threatBar = false, point = besideMain(i, main.width) }
+        list[i - 1] = c
+    end
+    for k in pairs(c) do if not OWN[k] then c[k] = nil end end
+    return setmetatable(c, { __index = function(_, k) return SG.db.window[k] end })
+end
+
+-- A window shown while Edit Mode is open joins in (sample bars, selection).
+local function joinEditMode()
+    if SG.editMode and SG.EditMode and SG.EditMode.Enter then SG.EditMode:Enter() end
+end
+
+local function spawn(i)
+    if Windows[i] then return Windows[i] end
+    local c = extraCfg(i)
+    local w = NewWindow(i, function() return c end)
+    Windows[i] = w
+    w:OnLogin()
+    w:Refresh()   -- a new frame is already shown, so UpdateShown didn't draw it
+    if SG.EditMode and SG.EditMode.Add then SG.EditMode:Add(w, "Stormglass Meter " .. i) end
+    return w
+end
+
+function SG.CanShowNewWindow()
+    for i = 2, SG.MAX_WINDOWS do
+        if not Windows[i] or not Windows[i].Cfg().shown then return true end
+    end
+    return false
+end
+
+-- Like Blizzard's "Show New Window": brings back a hidden one, else makes
+-- a new one.
+function SG.ShowNewWindow()
+    for i = 2, SG.MAX_WINDOWS do
+        local w = Windows[i]
+        if w and not w.Cfg().shown then w:SetShown(true) joinEditMode() return w end
+    end
+    for i = 2, SG.MAX_WINDOWS do
+        if not Windows[i] then
+            local w = spawn(i)
+            joinEditMode()
+            return w
+        end
+    end
+    return nil
+end
+
+local mainLogin = Main.OnLogin
+function Main:OnLogin()
+    mainLogin(self)
+    for i = 2, SG.MAX_WINDOWS do
+        if SG.db.extraWindows[i - 1] then spawn(i) end
+    end
 end

@@ -21,6 +21,7 @@ local DEFAULTS = {
         aggroGlow = false,     -- glow on players with aggro, like raid frames
         point = { "RIGHT", "UIParent", "RIGHT", -40, -120 },
     },
+    extraWindows = {},     -- windows 2 and 3: { shown, mode, width, height, point, collapsed }
     threat = {
         enabled = false,       -- the separate threat window (the meter has a threat bar)
         locked = false,

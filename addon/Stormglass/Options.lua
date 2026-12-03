@@ -51,13 +51,13 @@ function O:Build()
         "Stops the meter and threat windows from being moved or resized.")
     checkbox("WINDOW_AUTOHIDE", "Auto-hide when solo", false,
         function() return w.autoHide end,
-        function(v) w.autoHide = v; SG.Window:UpdateShown() end,
+        function(v) w.autoHide = v; SG.ForEachWindow(function(win) win:UpdateShown() end) end,
         "Hide the meter out of combat when you're not in a group.")
     slider("WINDOW_SCALE", "Window size", 100, 60, 160, 10,
         function() return math.floor(w.scale * 100 + 0.5) end,
         function(v)
             w.scale, t.scale = v / 100, v / 100
-            SG.Window:ApplySettings()
+            SG.ForEachWindow(function(win) win:ApplySettings() end)
             SG.Threat:ApplySettings()
         end,
         function(v) return string.format("%d%%", v) end,
@@ -66,19 +66,19 @@ function O:Build()
         function() return math.floor(w.backgroundAlpha * 100 + 0.5) end,
         function(v)
             w.backgroundAlpha = v / 100
-            SG.Window:ApplySettings()
+            SG.ForEachWindow(function(win) win:ApplySettings() end)
             SG.Threat:ApplySettings()
         end,
         function(v) return string.format("%d%%", v) end)
 
     checkbox("WINDOW_THREATBAR", "Threat bar in meter", true,
         function() return w.threatBar end,
-        function(v) w.threatBar = v; SG.Window:Refresh() end,
+        function(v) w.threatBar = v; SG.ForEachWindow(function(win) win:Refresh() end) end,
         "Your threat on your target along the bottom of the meter, coloured by "
         .. "danger. Click it for the whole group's threat.")
     checkbox("WINDOW_AGGRO", "Aggro glow on player bars", false,
         function() return w.aggroGlow end,
-        function(v) w.aggroGlow = v; SG.Window:Refresh() end,
+        function(v) w.aggroGlow = v; SG.ForEachWindow(function(win) win:Refresh() end) end,
         "Players who have an enemy's attention glow yellow, orange or red, like on "
         .. "raid frames, so a healer sees who's being hit. Tanks don't glow. In "
         .. "content where the game hides player names in combat, bars don't glow.")

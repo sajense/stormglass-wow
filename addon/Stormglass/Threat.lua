@@ -389,9 +389,12 @@ function T:Update()
     self.pending = false
     self.summary = self:Summary()
     self:Refresh()
-    SG.Window:UpdateThreatBar(self.summary)
-    SG.Window:UpdateAggro()
-    if SG.db.window.mode == "Threat" then SG.Window.dirty = true end
+    local summary = self.summary
+    SG.ForEachWindow(function(w)
+        w:UpdateThreatBar(summary)
+        w:UpdateAggro()
+        if w.Cfg().mode == "Threat" then w.dirty = true end
+    end)
     self.summary = nil
 end
 

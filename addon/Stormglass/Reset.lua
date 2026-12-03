@@ -61,6 +61,6 @@ function R:OnLogin()
     SG.History:OnSaved(function(fight)
         if not fight or InCombatLockdown() or not R:Wants(fight) then return end
         SG.Source:ResetSessions()
-        SG.Window:HoldFight(fight)
+        SG.ForEachWindow(function(w) w:HoldFight(fight) end)
     end)
 end

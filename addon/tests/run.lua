@@ -786,6 +786,94 @@ tests["aggro glow on player bars"] = function()
     assert(not bar(SG, 1).Aggro.shown, "option off")
 end
 
+local function menuItem(root, label)
+    for _, it in ipairs(root.items) do if it.text == label then return it end end
+end
+
+tests["more windows, each with its own mode, like Blizzard's"] = function()
+    local SG = boot()
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 50, guid = "Player-1", isPlayer = true } }, false)
+    wow.setLive("Current", "HealingDone", { { name = "Harald", amount = 70, guid = "P-2" } }, false)
+    SG.Window:Refresh()
+    menuItem(wow.menu(meter(SG).Settings), "Show New Window").pick()
+    local w2 = SG.Windows[2]
+    assert(w2 and _G.StormglassWindow2 and _G.StormglassWindow2.shown, "second window shown")
+    assert(w2.Cfg().mode == "HealingDone", "starts on healing")
+    assert(text(w2.frame.bars[1].Name) == "1. Harald" and text(bar(SG, 1).Name) == "1. Me")
+    assert(not w2.frame.ThreatBar.shown, "threat bar only in the main window")
+    w2:SetMode("Dispels")
+    assert(SG.db.window.mode == "DamageDone", "own mode")
+    -- shared look: the main window's background setting
+    SG.db.window.backgroundAlpha = 0.3
+    assert(w2.Cfg().backgroundAlpha == 0.3)
+    menuItem(wow.menu(w2.frame.Settings), "Show New Window").pick()
+    assert(SG.Windows[3], "third")
+    assert(not menuItem(wow.menu(meter(SG).Settings), "Show New Window"), "three at most")
+    -- hiding one, then "Show New Window" brings it back
+    menuItem(wow.menu(w2.frame.Settings), "Hide Window").pick()
+    assert(not _G.StormglassWindow2.shown and not w2.Cfg().shown)
+    assert(not menuItem(wow.menu(meter(SG).Settings), "Hide Window"), "the main window hides via /storm")
+    menuItem(wow.menu(meter(SG).Settings), "Show New Window").pick()
+    assert(_G.StormglassWindow2.shown and w2.Cfg().mode == "Dispels", "same window back")
+end
+
+tests["extra windows come back after a relog"] = function()
+    local SG = boot()
+    SG.ShowNewWindow()
+    SG.Windows[2]:SetMode("Interrupts")
+    SG.Windows[2].Cfg().point = { "CENTER", "UIParent", "CENTER", 10, 20 }
+    local saved = _G.StormglassDB
+    SG = boot(saved)
+    local w2 = SG.Windows[2]
+    assert(w2 and w2.Cfg().mode == "Interrupts" and w2.Cfg().point[4] == 10)
+    assert(rawget(saved.extraWindows[1], "backgroundAlpha") == nil, "shared settings aren't copied")
+end
+
+tests["a breakdown opens beside the window it came from"] = function()
+    local SG = boot()
+    wow.setLive("Current", "HealingDone", { { name = "Bob", amount = 300, guid = "P-2" } }, false, 10)
+    wow.setLiveSpells("Current", "HealingDone", "P-2", { { spellID = 6, amount = 300 } })
+    local w2 = SG.ShowNewWindow()
+    local b = w2.frame.bars[1]
+    b.scripts.OnClick(b)
+    assert(SG.Breakdown.frame.shown and SG.Breakdown.owner == w2)
+    local pt = SG.Breakdown.frame.points[1]
+    assert(pt[2] == w2.frame, "anchored to window 2")
+    SG.Window:Refresh()   -- the main window redrawing doesn't close it
+    assert(SG.Breakdown.frame.shown)
+end
+
+tests["a new window opens beside the main one, not on top of it"] = function()
+    local SG = boot()
+    meter(SG).rect = { 1500, 600, 1800 }   -- left, top, right
+    local w2 = SG.ShowNewWindow()
+    local p = w2.Cfg().point
+    assert(p[1] == "TOPLEFT" and p[4] == 1500 - 310 and p[5] == 600, "left of the main window")
+    meter(SG).rect = { 100, 600, 400 }
+    local w3 = SG.ShowNewWindow()
+    assert(w3.Cfg().point[4] == 400 + 10 + 310, "no room on the left: to the right")
+end
+
+tests["hiding a window closes its breakdown"] = function()
+    local SG = boot()
+    wow.setLive("Current", "HealingDone", { { name = "Bob", amount = 300, guid = "P-2" } }, false, 10)
+    wow.setLiveSpells("Current", "HealingDone", "P-2", { { spellID = 6, amount = 300 } })
+    local w2 = SG.ShowNewWindow()
+    w2.frame.bars[1].scripts.OnClick(w2.frame.bars[1])
+    assert(SG.Breakdown.frame.shown)
+    w2:SetShown(false)
+    assert(not SG.Breakdown.frame.shown, "not left floating")
+end
+
+tests["a window opened in Edit Mode shows sample bars"] = function()
+    local SG = boot()
+    SG.EditMode:Enter()
+    local w2 = SG.ShowNewWindow()
+    assert(w2.preview, "sample bars")
+    SG.EditMode:Exit()
+    assert(not w2.preview)
+end
+
 tests["history keeps only the newest fights"] = function()
     local SG = boot()
     SG.db.history.keep = 5
