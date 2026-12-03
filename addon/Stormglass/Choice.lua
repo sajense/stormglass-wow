@@ -57,16 +57,6 @@ end
 -- Blizzard's menus draw a line; a short list reads fine without one.
 function Desc:CreateDivider() end
 
-local function selectedText(desc)
-    for _, item in ipairs(desc.items) do
-        if item.kind == "radio" and item.isSelected(item.data) then return item.text end
-        if item.kind == "button" then
-            local t = selectedText(item)
-            if t then return t end
-        end
-    end
-end
-
 -- --------------------------------------------------------------------------
 -- The list popup (one, shared)
 -- --------------------------------------------------------------------------
