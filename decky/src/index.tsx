@@ -45,7 +45,6 @@ interface Status {
   pluginVersion: string;
   pluginUpdate: boolean;
   justUpdated: string | null;
-  addons: { name: string; title: string; version: string | null; enabled: boolean }[];
 }
 
 interface InstallResult {
@@ -57,9 +56,6 @@ interface InstallResult {
 
 const getStatus = callable<[refresh: boolean], Status>("get_status");
 const install = callable<[], InstallResult>("install");
-const setAnyAddonEnabled = callable<[name: string, enabled: boolean], { ok: boolean }>(
-  "set_any_addon_enabled"
-);
 
 const setAutoUpdate = callable<[enabled: boolean], boolean>("set_auto_update");
 const setTargetEnabled = callable<[path: string, enabled: boolean], boolean>(
@@ -239,34 +235,6 @@ function Content() {
           </PanelSectionRow>
         )}
       </PanelSection>
-
-      {status.addons.length > 0 && (
-        <PanelSection title="WoW add-ons">
-          {status.addons.map((a) => (
-            <PanelSectionRow key={`addon-${a.name}`}>
-              <ToggleField
-                label={a.title}
-                description={a.version ? `v${a.version}` : undefined}
-                checked={a.enabled}
-                disabled={busy}
-                onChange={async (v: boolean) => {
-                  setBusy(true);
-                  try {
-                    const r = await setAnyAddonEnabled(a.name, v);
-                    if (!r.ok) setMessage(`Could not change ${a.title}`);
-                  } finally {
-                    setBusy(false);
-                  }
-                  await refresh(false);
-                }}
-              />
-            </PanelSectionRow>
-          ))}
-          <PanelSectionRow>
-            <Field description="Changes apply after /reload or restarting WoW" />
-          </PanelSectionRow>
-        </PanelSection>
-      )}
 
       <PanelSection title="WoW folders">
         {status.targets.length === 0 && (

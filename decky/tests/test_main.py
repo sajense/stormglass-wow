@@ -123,19 +123,3 @@ def test_toggle_addon_from_decky(tmp_path, plugin):
     assert run(p.get_status(False))["targets"][0]["addonState"] == "disabled"
     assert run(p.set_addon_enabled(True))["ok"]
     assert run(p.get_status(False))["targets"][0]["addonState"] == "enabled"
-
-
-def test_any_addon_toggle(tmp_path, plugin):
-    p, _ = plugin
-    make_wow(tmp_path)
-    addons = core.list_targets(str(tmp_path), core.Settings())[0]["path"]
-    os.makedirs(os.path.join(addons, "Bagnon"))
-    with open(os.path.join(addons, "Bagnon", "Bagnon_Mainline.toc"), "w") as f:
-        f.write("## Title: |cff00ff00Bagnon|r\n## Version: 1.2\n")
-    listed = run(p.get_status(False))["addons"]
-    assert listed == [{"name": "Bagnon", "title": "Bagnon", "version": "1.2", "enabled": True}]
-    assert run(p.set_any_addon_enabled("Bagnon", False))["ok"]
-    assert run(p.get_status(False))["addons"][0]["enabled"] is False
-    assert not os.path.exists(os.path.join(addons, "Bagnon"))
-    assert run(p.set_any_addon_enabled("Bagnon", True))["ok"]
-    assert os.path.isdir(os.path.join(addons, "Bagnon"))

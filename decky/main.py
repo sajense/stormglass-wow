@@ -86,30 +86,7 @@ class Plugin:
                 self.latest and self.latest.get("pluginUrl")
                 and core.is_newer(self.latest["version"], decky.DECKY_PLUGIN_VERSION)),
             "justUpdated": self.just_updated,
-            "addons": self._addons(settings, targets),
         }
-
-    def _addons(self, settings=None, targets=None):
-        """Add-ons across all WoW folders, merged by name."""
-        merged = {}
-        for t in (targets if targets is not None else self._targets(settings)):
-            for a in core.list_addons(t["path"]):
-                entry = merged.setdefault(a["name"], dict(a, enabled=False))
-                entry["enabled"] = entry["enabled"] or a["enabled"]
-        return sorted(merged.values(), key=lambda a: a["title"].lower())
-
-    async def set_any_addon_enabled(self, name: str, enabled: bool):
-        """Turn any WoW add-on on or off in every folder it's in."""
-        ok = True
-        for t in await asyncio.to_thread(self._targets):
-            if core.addon_state(t["path"], name) == "missing":
-                continue
-            try:
-                await asyncio.to_thread(core.set_addon_enabled, t["path"], bool(enabled), name)
-            except (OSError, ValueError) as e:
-                decky.logger.error(f"Could not change {name} in {t['path']}: {e}")
-                ok = False
-        return {"ok": ok}
 
     async def install(self):
         paths = [t["path"] for t in await asyncio.to_thread(self._targets) if t["enabled"]]
