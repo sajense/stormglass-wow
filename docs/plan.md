@@ -82,6 +82,19 @@ Checked against the 1.60.1 API docs and Blizzard's meter source:
 - Blizzard's meter also keeps the server's order (its rank is the list
   position), confirming the in-combat ordering approach.
 
+## Resetting and Edit Mode (December 2026)
+
+- The game's only automatic reset is the CVar `damageMeterResetOnNewInstance`
+  ("Auto Reset Damage Meter", Advanced Options): new instance only. Stormglass
+  shows that same setting and adds "reset after each fight" (never / open
+  world / everywhere), done with `C_DamageMeter.ResetAllCombatSessions()`
+  after the fight is saved. This resets Blizzard's meter too: same data.
+- Edit Mode: `EventRegistry` `EditMode.Enter` / `EditMode.Exit` callbacks;
+  sample bars plus `EditModeSystemSelectionTemplate` with its click/drag
+  scripts replaced so the Edit Mode manager is never called. Positions are
+  not part of Edit Mode layouts (that would need registering as a system,
+  which taints Edit Mode).
+
 ## Modules
 
 | File | Job |
@@ -94,6 +107,8 @@ Checked against the 1.60.1 API docs and Blizzard's meter source:
 | `Window.lua` | Meter window: live and saved views, modes, spell tooltip |
 | `Threat.lua` | Group threat on target, warning |
 | `Insights.lua` | Scorecard (pure `Build` + text `Lines`) |
+| `Reset.lua` | Instance reset (game setting) and reset after each fight |
+| `EditMode.lua` | Sample bars and selection frames while Edit Mode is open |
 | `Options.lua` | Settings page |
 | `Commands.lua` | `/storm` |
 

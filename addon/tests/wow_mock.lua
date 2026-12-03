@@ -87,6 +87,7 @@ function M.reset()
     M.instance = { "Testing Grounds", "party", 1 }
     M.meter = { live = {}, sessions = {}, sources = {}, available = {} }
     M.secretNames, M.secretRoles, M.playerRole = false, false, nil
+    M.cvars, M.callbacks = {}, {}
 end
 
 -- meter helpers -------------------------------------------------------------
@@ -225,6 +226,13 @@ function M.install(env)
             return s or { combatSpells = {}, maxAmount = 0, totalAmount = 0 }
         end,
     }
+    env.C_CVar = {
+        GetCVarBool = function(name) return M.cvars[name] == "1" end,
+        SetCVar = function(name, value) M.cvars[name] = value end,
+    }
+    env.EventRegistry = {
+        RegisterCallback = function(_, event, fn, owner) M.callbacks[event] = function() fn(owner) end end,
+    }
     env.Settings = nil   -- options page is skipped headless
 end
 
@@ -261,6 +269,8 @@ function M.fire(event, ...)
         if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
     end
 end
+
+function M.callback(event) if M.callbacks[event] then M.callbacks[event]() end end
 
 function M.tick(f, elapsed)
     if f.scripts.OnUpdate then f.scripts.OnUpdate(f, elapsed or 1) end

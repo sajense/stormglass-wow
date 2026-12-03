@@ -14,5 +14,7 @@ History.lua
 Window.lua
 Threat.lua
 Insights.lua
+Reset.lua
+EditMode.lua
 Options.lua
 Commands.lua

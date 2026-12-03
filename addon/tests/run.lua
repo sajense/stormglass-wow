@@ -371,6 +371,83 @@ tests["report and help commands print"] = function()
     assert(wow.output[#wow.output - 6]:find("commands"))
 end
 
+tests["edit mode shows both windows with sample bars"] = function()
+    local SG = boot()
+    assert(not threatFrame().shown, "no target: threat hidden")
+    wow.callback("EditMode.Enter")
+    assert(SG.editMode)
+    assert(text(bar(SG, 1).Name) == "1. Deathknight", "meter shows sample bars")
+    assert(threatFrame().shown, "threat shown for positioning")
+    assert(text(tbar(SG, 1).Name) == "Tank")
+    wow.callback("EditMode.Exit")
+    assert(not SG.editMode)
+    assert(not threatFrame().shown, "threat hidden again")
+    assert(not bar(SG, 1).shown, "meter back to live data (none)")
+end
+
+tests["edit mode respects windows that are turned off"] = function()
+    local SG = boot()
+    SG.Window:SetShown(false)
+    SG.db.threat.enabled = false
+    wow.callback("EditMode.Enter")
+    assert(not window().shown and not threatFrame().shown)
+end
+
+tests["edit mode lets locked windows move"] = function()
+    local SG = boot()
+    SG:SetLocked(true)
+    local moved = false
+    window().StartMoving = function() moved = true end
+    window().scripts.OnDragStart(window())
+    assert(not moved, "locked")
+    wow.callback("EditMode.Enter")
+    window().scripts.OnDragStart(window())
+    assert(moved, "edit mode overrides the lock")
+end
+
+local function openWorldFight(id, instanceType)
+    wow.instance = { "Elwynn Forest", instanceType or "none", 0 }
+    sampleFight(id)
+    wow.fire("PLAYER_REGEN_ENABLED")
+end
+
+tests["reset after each fight in the open world"] = function()
+    local SG = boot()
+    SG.Reset:SetAfterFight("world")
+    openWorldFight(1)
+    assert(wow.meter.resets == 1, "reset after an open-world fight")
+    assert(#SG.History:Fights() == 1, "the fight was saved first")
+    assert(SG.Window.view == SG.History:Latest(), "window keeps showing the fight that ended")
+    assert(text(bar(SG, 1).Name) == "1. Bob")
+    wow.combat = true
+    wow.fire("PLAYER_REGEN_DISABLED")
+    assert(SG.Window.view == "Current", "next fight: back to live")
+    wow.combat = false
+    openWorldFight(2, "party")
+    assert(wow.meter.resets == 1, "no reset in a dungeon")
+end
+
+tests["reset after every fight everywhere"] = function()
+    local SG = boot()
+    SG.Reset:SetAfterFight("always")
+    openWorldFight(1, "party")
+    assert(wow.meter.resets == 1)
+end
+
+tests["no reset by default"] = function()
+    boot()
+    openWorldFight(1)
+    assert(wow.meter.resets == nil)
+end
+
+tests["instance reset uses the game's setting"] = function()
+    local SG = boot()
+    assert(not SG.Reset:InstanceReset())
+    SG.Reset:SetInstanceReset(true)
+    assert(wow.cvars.damageMeterResetOnNewInstance == "1")
+    assert(SG.Reset:InstanceReset())
+end
+
 -- runner --------------------------------------------------------------------
 
 local names = {}

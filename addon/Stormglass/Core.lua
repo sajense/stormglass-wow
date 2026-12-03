@@ -33,6 +33,9 @@ local DEFAULTS = {
         keep = 30,             -- fights kept across relogs
         fights = {},           -- newest last, see History.lua
     },
+    reset = {
+        afterFight = "never",  -- "never", "world" (open world only) or "always"
+    },
     insights = {
         showAfterBoss = true,  -- pop the scorecard after a boss or a key ends
     },

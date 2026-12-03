@@ -70,6 +70,25 @@ function O:Build()
         end,
         function(v) return string.format("%d%%", v) end)
 
+    -- Resetting
+    checkbox("RESET_INSTANCE", "Reset when entering a new instance", false,
+        function() return SG.Reset:InstanceReset() end,
+        function(v) SG.Reset:SetInstanceReset(v) end,
+        "The game's own Auto Reset Damage Meter setting (also under Options > "
+        .. "Advanced Options), here so both reset settings sit together.")
+    KEYS[#KEYS + 1] = "RESET_AFTER_FIGHT"
+    local afterFight = Settings.RegisterProxySetting(category, var("RESET_AFTER_FIGHT"),
+        Settings.VarType.String, "Reset after each fight", "never",
+        function() return SG.Reset:AfterFight() end,
+        function(v) SG.Reset:SetAfterFight(v) end)
+    Settings.CreateDropdown(category, afterFight, function()
+        local container = Settings.CreateControlTextContainer()
+        for _, c in ipairs(SG.Reset.afterFightChoices) do container:Add(c.key, c.label) end
+        return container:GetData()
+    end, "Start every fight from zero. Each fight is still saved in Stormglass's "
+        .. "fight list, and the window keeps showing it until the next one starts. "
+        .. "This also resets the game's own meter, which shows the same data.")
+
     -- Threat
     checkbox("THREAT_ENABLED", "Show threat", true,
         function() return t.enabled end,

@@ -92,7 +92,23 @@ function W:FightRows(fight, modeKey)
     return rows, mine
 end
 
+-- Sample bars for Edit Mode, like Blizzard's meter shows.
+local SAMPLE = {
+    { "Deathknight", "DEATHKNIGHT", 100 }, { "Mage", "MAGE", 88 }, { "Rogue", "ROGUE", 79 },
+    { "Hunter", "HUNTER", 71 }, { "Warlock", "WARLOCK", 64 }, { "Priest", "PRIEST", 52 },
+    { "Warrior", "WARRIOR", 47 }, { "Druid", "DRUID", 40 }, { "Paladin", "PALADIN", 33 },
+    { "Shaman", "SHAMAN", 25 }, { "Monk", "MONK", 18 }, { "Demonhunter", "DEMONHUNTER", 10 },
+}
+function W.SampleRows()
+    local rows = {}
+    for i, s in ipairs(SAMPLE) do
+        rows[i] = { rank = i, name = s[1], class = s[2], amount = s[3] * 1000, perSecond = s[3] * 10, max = 100000 }
+    end
+    return rows
+end
+
 function W:Rows()
+    if self.preview then return W.SampleRows() end
     local modeKey = cfg().mode
     local rows, mine
     if type(self.view) == "table" then
@@ -223,6 +239,7 @@ end
 function W:UpdateShown()
     local c = cfg()
     local show = c.shown
+    if self.preview then show = c.shown end
     if show and c.autoHide and not InCombatLockdown() and not IsInGroup() then show = false end
     if self.frame then self.frame:SetShown(show) end
     if show then self:Refresh() end
@@ -251,6 +268,22 @@ function W:StepMode(dir)
     local cur = 1
     for i, key in ipairs(modes) do if key == cfg().mode then cur = i end end
     self:SetMode(modes[(cur - 1 + dir) % #modes + 1])
+end
+
+-- Edit Mode: show sample bars (and the window, if it's turned on).
+function W:SetPreview(on)
+    self.preview = on
+    if self.frame then
+        if on and cfg().shown then self.frame:Show() end
+        if on then self:Refresh() else self:UpdateShown() end
+    end
+end
+
+-- After an automatic reset the live data is gone; keep showing the fight
+-- that just ended until the next one starts.
+function W:HoldFight(fight)
+    if self.view == "Current" then self.view = fight end
+    self.dirty = true
 end
 
 function W:ShowFight(index)

@@ -22,6 +22,13 @@ meter is missing.
 - **Threat.** A matching window with your and your group's threat on your
   target, tank first, coloured by threat status, with a warning (mark +
   sound) when you pass a threshold you choose.
+- **Edit Mode.** Open Edit Mode and both windows appear with sample bars and
+  Blizzard's blue selection frame, so you can place and size them even when
+  locked or out of combat.
+- **Reset options.** The game's "reset when entering a new instance", plus
+  "reset after each fight" in the open world or everywhere. Fights are saved
+  in Stormglass first, and the window keeps showing the last one until the
+  next starts.
 - **Scorecard.** After a boss: deaths, avoidable damage and what caused it,
   interrupts, dispels, and your DPS against your last pull on the same boss.
 - **Settings page** under **Options → AddOns → Stormglass**, navigable with

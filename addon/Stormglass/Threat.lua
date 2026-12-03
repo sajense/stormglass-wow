@@ -145,9 +145,36 @@ function T:IsActive()
         and UnitAffectingCombat("target")
 end
 
+local SAMPLE = {
+    { "Tank", "WARRIOR", 3, 100 }, { "You", "MAGE", 2, 92 }, { "Rogue", "ROGUE", 1, 74 },
+    { "Hunter", "HUNTER", 0, 51 }, { "Priest", "PRIEST", 0, 20 },
+}
+function T.SampleRows()
+    local rows = {}
+    for i, s in ipairs(SAMPLE) do
+        rows[i] = { name = s[1], class = s[2], status = s[3], scaled = s[4], amount = s[4], max = 100,
+                    plain = true, text = s[4] .. "%" }
+    end
+    return rows
+end
+
+-- Edit Mode: show the window with sample bars while threat is turned on.
+function T:SetPreview(on)
+    self.preview = on
+    self:Refresh()
+end
+
 function T:Refresh()
     local f = self.frame
     if not f then return end
+    if self.preview then
+        if not cfg().enabled then f:Hide() return end
+        f:Show()
+        f.Timer:SetText("")
+        f.Title:SetText(SG.Source.String("TARGET", "Target"))
+        self:Draw(self.SampleRows())
+        return
+    end
     if not self:IsActive() then
         f:Hide()
         self.warned = false
@@ -159,6 +186,11 @@ function T:Refresh()
     local high = self:CheckWarning()
     f.Timer:SetText(high and "|cffff4040!|r " or "")
     f.Title:SetText(S.Or(UnitName("target"), ""))
+    self:Draw(rows)
+end
+
+function T:Draw(rows)
+    local f = self.frame
     K.Fill(f, rows)
     for _, b in ipairs(f.bars) do
         local r = b.row

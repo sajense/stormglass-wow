@@ -13,11 +13,13 @@ files["addon/Stormglass"] = {
     read_globals = {
         "AbbreviateNumbers",
         "C_AddOns",
+        "C_CVar",
         "C_DamageMeter",
         "C_Spell",
         "C_Timer",
         "CreateFrame",
         "Enum",
+        "EventRegistry",
         "GameTooltip",
         "GetInstanceInfo",
         "GetServerTime",
