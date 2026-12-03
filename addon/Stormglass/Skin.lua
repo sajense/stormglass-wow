@@ -247,6 +247,15 @@ function K.NewBar(f, i)
     edge:SetPoint("TOPLEFT", -2, 2)
     edge:SetPoint("BOTTOMRIGHT", 2, -2)
 
+    -- Aggro glow, the raid frames' own art; shown by the window when the
+    -- player has aggro.
+    b.Aggro = sb:CreateTexture(nil, "OVERLAY", nil, 7)
+    b.Aggro:SetAtlas("RaidFrame-AgroFrame")
+    b.Aggro:SetPoint("TOPLEFT", b.Icon, "TOPLEFT", -2, 2)
+    b.Aggro:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 2, -2)
+    b.Aggro:SetBlendMode("ADD")
+    b.Aggro:Hide()
+
     b.Value = sb:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
     b.Value:SetJustifyH("RIGHT")
     b.Value:SetPoint("RIGHT", -3, 0)

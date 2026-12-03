@@ -76,6 +76,12 @@ function O:Build()
         function(v) w.threatBar = v; SG.Window:Refresh() end,
         "Your threat on your target along the bottom of the meter, coloured by "
         .. "danger. Click it for the whole group's threat.")
+    checkbox("WINDOW_AGGRO", "Aggro glow on player bars", false,
+        function() return w.aggroGlow end,
+        function(v) w.aggroGlow = v; SG.Window:Refresh() end,
+        "Players who have an enemy's attention glow yellow, orange or red, like on "
+        .. "raid frames, so a healer sees who's being hit. Tanks don't glow. In "
+        .. "content where the game hides player names in combat, bars don't glow.")
 
     -- Resetting
     checkbox("RESET_INSTANCE", "Reset on new instance", false,
