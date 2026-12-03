@@ -63,7 +63,7 @@ local function newRegion(kind, name, parent)
     function methods:GetWidth() return self.width or 0 end
     function methods:GetHeight() return self.height or 0 end
     function methods:SetAlpha(a) self.alpha = a end
-    function methods:SetVertexColor(r, g, b) self.color = { r, g, b } end
+    function methods:SetVertexColor(red, green, blue) self.color = { red, green, blue } end
     function methods:SetupMenu(gen) self.menu = gen end
     function methods:IsMenuOpen() return false end
     function methods:SetValue(v)
