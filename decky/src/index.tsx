@@ -15,7 +15,7 @@ import {
   toaster,
 } from "@decky/api";
 import { useEffect, useState } from "react";
-import { FaChartBar } from "react-icons/fa";
+import { SpyglassIcon } from "./icon";
 
 interface Release {
   version: string;
@@ -339,7 +339,7 @@ export default definePlugin(() => {
     name: "Stormglass",
     titleView: <div className={staticClasses.Title}>Stormglass</div>,
     content: <Content />,
-    icon: <FaChartBar />,
+    icon: <SpyglassIcon />,
     onDismount() {
       clearTimeout(startupTimer);
       removeEventListener("stormglass_updated", listener);
