@@ -45,8 +45,14 @@ ends, which is when history and the scorecard are built.
 ## Install
 
 - **CurseForge:** search for Stormglass in the CurseForge app (WoW Forever).
-- **Steam Deck:** open DeckHand in the Decky menu → **More add-ons** →
-  **Install Stormglass**. It updates along with DeckHand.
+- **Steam Deck (Decky Loader):** the Stormglass Decky plugin installs the
+  add-on and keeps it updated, like DeckHand's.
+  1. Install [Decky Loader](https://decky.xyz) if you haven't.
+  2. Quick Access (`...`) → Decky → gear icon → **General → Developer Mode** on.
+  3. **Developer** tab → **Install Plugin From URL**:
+     `https://github.com/sajense/stormglass-wow/releases/latest/download/stormglass-decky.zip`
+  4. Open Stormglass in the Decky menu, check your WoW folder is listed, and
+     press **Install**.
 - **Manually:** download `Stormglass.zip` from the
   [latest release](https://github.com/sajense/stormglass-wow/releases/latest)
   and unzip it into WoW's AddOns folder (below).
@@ -90,8 +96,8 @@ plan. Next up:
 
 Create a GitHub release with a tag like `v0.2.0`. The Release workflow:
 
-- stamps that version into the TOC and attaches `Stormglass.zip` to the
-  release (what DeckHand's Decky plugin installs)
+- stamps that version into the TOC and attaches `Stormglass.zip` and
+  `stormglass-decky.zip` (the Decky plugin) to the release
 - uploads the add-on to CurseForge for WoW Forever, using the
   [BigWigs packager](https://github.com/BigWigsMods/packager) (`.pkgmeta`)
 
@@ -106,6 +112,8 @@ them the upload is skipped with a warning; the GitHub release still works.
 - `addon/Stormglass/` – the add-on
 - `addon/tests/` – headless tests with a mocked WoW API, including secret
   values (`lua addon/tests/run.lua`, Lua 5.1)
+- `decky/` – the Decky Loader plugin, based on DeckHand's (Python backend in
+  `main.py` and `py_modules/`, React panel in `src/`; tests: `cd decky && pytest`)
 - `tools/check_api.py` – checks every WoW function, method and event
   Stormglass uses exists in Blizzard's API docs and UI code for WoW Forever
   (from the [wow-ui-source](https://github.com/Gethe/wow-ui-source) mirror)

@@ -7,6 +7,7 @@ move-folders:
 
 ignore:
   - addon/tests
+  - decky
   - tools
   - docs
   - README.md

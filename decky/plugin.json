@@ -1,0 +1,14 @@
+{
+  "name": "Stormglass",
+  "author": "sajense",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": [
+      "world-of-warcraft",
+      "addons"
+    ],
+    "description": "Installs and auto-updates the Stormglass World of Warcraft add-on (damage, healing and threat meter).",
+    "image": "https://opengraph.githubassets.com/1/sajense/stormglass-wow"
+  }
+}

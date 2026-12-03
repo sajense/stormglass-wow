@@ -2,7 +2,8 @@ name: Release
 
 # Publish a GitHub release with a tag like v0.2.0 and this:
 #   * attaches Stormglass.zip (the add-on, version stamped into its TOC)
-#     to the GitHub release - DeckHand's Decky plugin installs from this
+#     and stormglass-decky.zip (the Decky plugin that installs and updates
+#     it on a Steam Deck) to the GitHub release
 #   * uploads the same add-on to CurseForge for WoW Forever, when the
 #     CF_API_KEY secret and CF_PROJECT_ID variable are set
 
@@ -39,8 +40,33 @@ jobs:
           sed -i "s/^## Version:.*/## Version: ${VERSION}/" out/Stormglass/Stormglass.toc
           (cd out && zip -r Stormglass.zip Stormglass)
 
+      # ---- Decky plugin --------------------------------------------------
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: decky/pnpm-lock.yaml
+      - name: Build Decky plugin
+        working-directory: decky
+        run: |
+          pnpm install --frozen-lockfile
+          npm pkg set version="${VERSION}"
+          pnpm build
+      - name: Package Decky plugin
+        run: |
+          P=out/decky/stormglass
+          mkdir -p "$P"
+          cp -r decky/dist decky/py_modules decky/main.py decky/plugin.json \
+                decky/package.json decky/LICENSE "$P"/
+          cp README.md "$P"/
+          find "$P" -name __pycache__ -prune -exec rm -rf {} +
+          (cd out/decky && zip -r ../stormglass-decky.zip stormglass)
+
       - name: Attach to release
-        run: gh release upload "$TAG" out/Stormglass.zip --clobber
+        run: gh release upload "$TAG" out/Stormglass.zip out/stormglass-decky.zip --clobber
 
   curseforge:
     name: Upload to CurseForge
