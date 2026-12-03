@@ -75,14 +75,16 @@ ends, which is when history and the scorecard are built.
    and download **`Stormglass.zip`** under *Assets* (not "Source code", which
    is the whole project and won't load as an add-on).
 2. Close WoW, or be ready to restart it.
-3. Unzip it into WoW's `Interface/AddOns` folder:
-   - **Windows:** `C:\Program Files (x86)\World of Warcraft\_retail_\Interface\AddOns\`
-   - **macOS:** `/Applications/World of Warcraft/_retail_/Interface/AddOns/`
+3. Unzip it into WoW Forever's own `_forever_\Interface\AddOns` folder
+   (not `_retail_` or `_classic_`):
+   - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
+   - **macOS:** `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
    - **Steam Deck (Proton):** inside the Wine prefix of your Battle.net install,
-     `.../drive_c/Program Files (x86)/World of Warcraft/_retail_/Interface/AddOns/`
+     `.../drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/`
 
-   If your install has a `_forever_` folder, use that one instead of
-   `_retail_`. If `Interface` or `AddOns` doesn't exist yet, create it.
+   Not sure where the game is? Battle.net → WoW Forever → gear icon →
+   **Show in Explorer** (Finder on Mac). If `Interface` or `AddOns` doesn't
+   exist yet, create it.
 4. Check the result: the file should be at
    `AddOns/Stormglass/Stormglass.toc`. If you see
    `AddOns/Stormglass/Stormglass/Stormglass.toc` (a folder inside a folder),
