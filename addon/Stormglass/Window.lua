@@ -421,8 +421,8 @@ function W:UpdateThreatBar(summary)
     b:Show()
 end
 
-function W:ShowFight(index)
-    local fight = SG.History:Get(index)
+function W:ShowFight(n)
+    local fight = SG.History:Get(n)
     if fight then self.view, self.held = fight, false end
     self:SetShown(true)
     self:Refresh()
