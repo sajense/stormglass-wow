@@ -372,17 +372,22 @@ function W:UpdateThreatBar(summary)
         K.SetBar(b, { name = s.target or "Threat", amount = 0, max = 1, text = s.reason })
         b:SetAlpha(0.7)
     else
-        K.SetBar(b, { name = s.target, amount = s.scaled, max = 100, pct = s.pct, color = s.color })
+        -- The enemy's portrait; a held reading keeps the last one (the mob
+        -- is gone).
+        K.SetBar(b, { name = s.target, amount = s.scaled, max = 100, pct = s.pct, color = s.color,
+                      keepIcon = held })
+        if not held then
+            if self.preview or not s.unit then
+                b.Icon:SetTexture(nil)
+            else
+                SetPortraitTexture(b.Icon, s.unit)
+            end
+            b.Icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
+        end
         if s.others and s.others > 0 then
             b.Name:SetFormattedText("%s  +%d", S.Or(s.target, "?"), s.others)
         end
         b:SetAlpha(held and 0.6 or 1)
-    end
-    -- Your class icon: the bar is your threat.
-    local _, class = UnitClass("player")
-    if class and not S.IsSecret(class) and GetClassAtlas then
-        b.Icon:SetAtlas(GetClassAtlas(class))
-        b.Icon:SetTexCoord(0, 1, 0, 1)
     end
     b:Show()
 end

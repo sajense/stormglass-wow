@@ -41,6 +41,7 @@ files["addon/Stormglass"] = {
         "PlaySound",
         "RAID_CLASS_COLORS",
         "Settings",
+        "SetPortraitTexture",
         "SOUNDKIT",
         "UIParent",
         "UnitAffectingCombat",

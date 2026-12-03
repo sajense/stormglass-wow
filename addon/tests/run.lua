@@ -645,6 +645,39 @@ tests["saving a fight doesn't re-read the live view"] = function()
     assert(text(bar(SG, 1).Value) == before)
 end
 
+tests["breakdown grows to show every spell, then scrolls"] = function()
+    local SG = boot()
+    local spells = {}
+    for i = 1, 20 do spells[i] = { spellID = i, amount = 100 - i } end
+    wow.setLive("Current", "DamageDone", { { name = "Bob", amount = 999, guid = "P-2" } }, false)
+    wow.setLiveSpells("Current", "DamageDone", "P-2", { spells[1], spells[2], spells[3], spells[4],
+        spells[5], spells[6], spells[7], spells[8] })
+    SG.Window:Refresh()
+    bar(SG, 1).scripts.OnClick(bar(SG, 1))
+    local bd = SG.Breakdown.frame
+    assert(SG.Skin.BarCapacity(bd) >= 8, "8 spells: the panel grows past the meter")
+    assert(bd.bars[8].shown and text(bd.bars[8].Name) == "Spell 8", "all eight shown")
+    wow.setLiveSpells("Current", "DamageDone", "P-2", spells)
+    SG.Breakdown:Refresh()
+    assert(SG.Skin.BarCapacity(bd) == SG.Breakdown.MAX_ROWS, "capped")
+    bd.scripts.OnMouseWheel(bd, -1)
+    assert(text(bd.bars[1].Name) == "Spell 2", "scrolled by one")
+    for _ = 1, 30 do bd.scripts.OnMouseWheel(bd, -1) end
+    assert(text(bd.bars[SG.Breakdown.MAX_ROWS].Name) == "Spell 20", "stops at the last spell")
+end
+
+tests["threat bar shows the enemy's portrait"] = function()
+    local SG = boot()
+    wow.units.target = { exists = true, hostile = true, combat = true, name = "Boar" }
+    wow.threat.player = { true, 3, 100, 100, 1 }
+    SG.Window:UpdateThreatBar()
+    local tb = meter(SG).ThreatBar
+    assert(tb.Icon.portrait == "target", "enemy portrait, not your class icon")
+    wow.units.target = nil
+    SG.Window:UpdateThreatBar()
+    assert(tb.Icon.portrait == "target" and tb.alpha == 0.6, "held reading keeps the last portrait")
+end
+
 tests["history keeps only the newest fights"] = function()
     local SG = boot()
     SG.db.history.keep = 5

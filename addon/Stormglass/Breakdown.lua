@@ -21,6 +21,10 @@ local NO_BREAKDOWN = { Deaths = true }
 
 -- Insets of the bar area inside the panel, as in Blizzard's source window.
 local INSET_LEFT, INSET_TOP, INSET_RIGHT, INSET_BOTTOM = 18, 15, 22, 17
+-- The panel grows to show every spell up to this many rows, then scrolls
+-- (mouse wheel), like Blizzard's.
+B.MAX_ROWS = 14
+B.offset = 0
 
 function B:Create()
     if self.frame then return end
@@ -43,6 +47,8 @@ function B:Create()
     f.Body.Empty:SetPoint("TOPLEFT", f.Header, "BOTTOMLEFT", 4, -8)
     f.Body.Empty:SetPoint("RIGHT", -4, 0)
     f.bars = {}
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel", function(_, delta) B:Scroll(delta < 0 and 1 or -1) end)
     -- Like Blizzard's: a click anywhere else closes it. Only listened to
     -- while open (the event fires for every click in the game).
     f:SetScript("OnShow", function() f:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
@@ -114,7 +120,8 @@ function B:Rows()
     return liveRows(o.row.source, o.mode, o.view, o.row.class)
 end
 
--- Flush against the meter on the side with more room, as tall as it.
+-- Flush against the meter on the side with more room, top-aligned; at
+-- least as tall as the meter, taller when there are more spells.
 function B:Place()
     local f, meter = self.frame, SG.Window.frame
     f:ClearAllPoints()
@@ -123,12 +130,22 @@ function B:Place()
     local sx = UIParent:GetCenter() or 0
     if mx < sx then
         f:SetPoint("TOPLEFT", meter, "TOPRIGHT")
-        f:SetPoint("BOTTOMLEFT", meter, "BOTTOMRIGHT")
     else
         f:SetPoint("TOPRIGHT", meter, "TOPLEFT")
-        f:SetPoint("BOTTOMRIGHT", meter, "BOTTOMLEFT")
     end
     f:SetWidth(meter:GetWidth())
+end
+
+-- Panel height for n rows (the inverse of Skin's BarCapacity).
+local function heightFor(n)
+    return K.HEADER_HEIGHT - K.BAR_SPACING + n * (K.BAR_HEIGHT + K.BAR_SPACING)
+end
+
+function B:Scroll(step)
+    local total = self.rowCount or 0
+    local shown = math.min(total, self.MAX_ROWS)
+    self.offset = math.max(0, math.min(total - shown, self.offset + step))
+    self:Refresh()
 end
 
 function B:Refresh()
@@ -140,7 +157,17 @@ function B:Refresh()
     elseif #rows == 0 then
         empty = "No spells"
     end
-    K.Fill(f, rows, empty)
+    -- Grow to fit (between the meter's height and MAX_ROWS rows), then
+    -- scroll the rest.
+    self.rowCount = #rows
+    local meterH = SG.Window.frame:GetHeight()
+    local want = math.max(meterH, heightFor(math.min(math.max(#rows, 1), self.MAX_ROWS)))
+    f:SetHeight(want)
+    local cap = K.BarCapacity(f)
+    self.offset = math.max(0, math.min(self.offset, #rows - cap))
+    local visible = {}
+    for i = 1, cap do visible[i] = rows[self.offset + i] end
+    K.Fill(f, visible, empty)
 end
 
 -- Which source a row is, without comparing anything that may be secret.
@@ -165,6 +192,7 @@ function B:Toggle(row, modeKey, view)
         return
     end
     self.open = { row = row, key = key, mode = modeKey, view = view, fight = fight }
+    self.offset = 0
     self:Place()
     self.frame:Show()
     self:Refresh()
