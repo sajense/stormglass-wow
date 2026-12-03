@@ -352,7 +352,7 @@ function W:BuildThreatBar()
     self:UpdateThreatBar()
 end
 
-function W:UpdateThreatBar()
+function W:UpdateThreatBar(summary)
     local f = self.frame
     local b = f and f.ThreatBar
     if not b then return end
@@ -360,7 +360,7 @@ function W:UpdateThreatBar()
     f.footerHeight = on and (K.BAR_HEIGHT + K.BAR_SPACING + 4) or 0
     if not on then b:Hide() return end
     local s = self.preview and { active = true, target = "Target", plain = true, status = 1, scaled = 72,
-        pct = 79, others = 0, color = SG.Threat.Color(1) } or SG.Threat:Summary()
+        pct = 79, others = 0, color = SG.Threat.Color(1) } or summary or SG.Threat:Summary()
     local held = false
     if s.active then
         self.lastThreat = s
@@ -456,7 +456,15 @@ function W:OnLogin()
         if W.held then W.view, W.held = "Current", false end
         W:UpdateShown()
     end)
-    SG:On("PLAYER_REGEN_ENABLED", function() W:UpdateShown() end)
+    SG:On("PLAYER_REGEN_ENABLED", function()
+        W:UpdateShown()
+        -- Live views have no timer out of combat (without re-reading bars).
+        if W.frame and type(W.view) == "string" then W.frame.Timer:SetText("") end
+    end)
     SG:On("GROUP_ROSTER_UPDATE", function() W:UpdateShown() end)
-    SG.History:OnChange(mark)
+    -- A saved fight changed: redraw only when one is on screen. (Redrawing
+    -- the live view here would re-read the game's numbers after combat.)
+    SG.History:OnChange(function()
+        if type(W.view) == "table" then W.dirty = true end
+    end)
 end

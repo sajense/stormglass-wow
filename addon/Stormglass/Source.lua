@@ -88,15 +88,22 @@ function M:ResetSessions()
     if C_DamageMeter and C_DamageMeter.ResetAllCombatSessions then C_DamageMeter.ResetAllCombatSessions() end
 end
 
--- Newest finished session ID, or nil.
-function M:LatestSessionID()
+-- IDs of the sessions the game still holds, oldest first.
+function M:SessionIDs()
     local list = C_DamageMeter and S.Try(C_DamageMeter.GetAvailableCombatSessions)
-    local best
+    local ids = {}
     for _, s in ipairs(list or {}) do
         local id = S.Number(s.sessionID)
-        if id and (not best or id > best) then best = id end
+        if id then ids[#ids + 1] = id end
     end
-    return best
+    table.sort(ids)
+    return ids
+end
+
+-- Newest session ID, or nil.
+function M:LatestSessionID()
+    local ids = self:SessionIDs()
+    return ids[#ids]
 end
 
 local function copySpells(sessionID, t, guid, creatureID)

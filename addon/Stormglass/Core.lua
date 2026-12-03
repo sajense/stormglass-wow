@@ -32,8 +32,7 @@ local DEFAULTS = {
         point = { "RIGHT", "UIParent", "RIGHT", -40, 120 },
     },
     history = {
-        keep = 30,             -- fights kept across relogs
-        fights = {},           -- newest last, see History.lua
+        keep = 30,             -- fights kept per character
     },
     reset = {
         afterFight = "never",  -- "never", "world" (open world only) or "always"
@@ -41,6 +40,12 @@ local DEFAULTS = {
     insights = {
         showAfterBoss = true,  -- pop the scorecard after a boss or a key ends
     },
+}
+
+-- Saved per character: each character's own fights, so alts don't mix
+-- (and "vs last pull" compares you with yourself).
+local CHAR_DEFAULTS = {
+    fights = {},               -- newest last, see History.lua
 }
 
 local function copyDefaults(src, dst)
@@ -116,6 +121,16 @@ SG:On("ADDON_LOADED", function(_, name)
     end
     copyDefaults(DEFAULTS, StormglassDB)
     SG.db = StormglassDB
+    StormglassCharDB = StormglassCharDB or {}
+    -- 0.1.7: fights moved from the account to each character; the first
+    -- character to log in takes the old shared list.
+    local old = StormglassDB.history.fights
+    if old then
+        if not StormglassCharDB.fights then StormglassCharDB.fights = old end
+        StormglassDB.history.fights = nil
+    end
+    copyDefaults(CHAR_DEFAULTS, StormglassCharDB)
+    SG.charDB = StormglassCharDB
     eachModule("OnLoad")
 end)
 

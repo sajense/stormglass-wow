@@ -117,6 +117,49 @@ Second pass (before the first release):
 - Blank session button: the template's own text was used; now a plain
   button with the same art and our own label.
 
+## Full review (December 2026, before 0.1.7)
+
+Bugs and performance:
+
+- Chained pulls lost fights: the save ran 1s after combat and took only
+  the newest session. Now every session newer than the last saved one is
+  saved (oldest first); sessions that existed before login/reload are
+  skipped. Auto reset waits for the whole save (`History:OnSaved`).
+- Threat events (per unit, per mob; hundreds a second in raids) each
+  scanned up to 42 units twice. Now they set a flag and one driver frame
+  updates warning, threat bar, Threat view and window together, at most
+  10 times a second, reading the mobs once.
+- Saving a fight redrew the live view (re-reading the game's numbers
+  after combat); now only when a saved fight is on screen.
+- The live timer kept its last value after combat; cleared on leaving
+  combat (without re-reading bars).
+- The breakdown listened to every mouse click in the game even when
+  closed; now only while open.
+- Fights were account-wide, so alts' fights mixed and "vs last pull"
+  could compare different characters. Now per character
+  (`StormglassCharDB`); the old shared list moves to the first character
+  that logs in.
+- `C_CVar.SetCVar` refuses secure settings (`RequiresNonSecureCVar`);
+  the instance-reset checkbox now checks the result and says where to
+  change it if refused.
+
+Checked against the 1.60.1 docs: arguments, returns and secret rules of
+every call (C_DamageMeter, threat, unit, spell, CVar, AddOns, Settings,
+Edit Mode callbacks, gamepad popup entry points). All 536 uses exist.
+
+Conventions added: `## Category: Combat` (Forever's AddOns list groups by
+it) and the minimap add-on compartment (`## AddonCompartmentFunc`,
+Forever loads its own version): click toggles the meter, right-click
+opens settings.
+
+Common meter add-on problems from other Forever meters, and how Stormglass
+avoids them: doing arithmetic on secret meter values (Recount, early
+Epic Damage Meter) - never done; bars not resizing in combat (Skada) -
+secret max values are passed to `SetMinMaxValues`; per-second nil, 0 or
+secret on Overall and expired sessions - shown only when present, saved
+fights use total / duration; session calls throwing when tainted -
+wrapped in `pcall`.
+
 ## Resetting and Edit Mode (December 2026)
 
 - The game's only automatic reset is the CVar `damageMeterResetOnNewInstance`

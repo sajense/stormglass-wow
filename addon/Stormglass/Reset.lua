@@ -28,8 +28,15 @@ function R:InstanceReset()
     return C_CVar.GetCVarBool(self.CVAR) == true
 end
 
+-- The game refuses SetCVar on settings it keeps secure; then say where
+-- to change it instead of silently doing nothing.
 function R:SetInstanceReset(on)
-    if C_CVar then C_CVar.SetCVar(self.CVAR, on and "1" or "0") end
+    local ok = C_CVar and C_CVar.SetCVar(self.CVAR, on and "1" or "0")
+    if not ok or self:InstanceReset() ~= (on and true or false) then
+        SG:Print("couldn't change this setting; use Options > Advanced Options > Auto Reset Damage Meter")
+        return false
+    end
+    return true
 end
 
 function R:AfterFight()
@@ -49,7 +56,9 @@ function R:Wants(fight)
 end
 
 function R:OnLogin()
-    SG.History:OnChange(function(fight)
+    -- After the whole save: a reset clears the game's data, so it must
+    -- wait until every finished fight has been copied.
+    SG.History:OnSaved(function(fight)
         if not fight or InCombatLockdown() or not R:Wants(fight) then return end
         SG.Source:ResetSessions()
         SG.Window:HoldFight(fight)

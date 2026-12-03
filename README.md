@@ -21,7 +21,8 @@ meter is missing.
   your own bar opens; others open once combat ends (the game hides their
   identity from add-ons until then).
 - **Fight history that survives relogs.** Each fight is saved when combat
-  ends, with the boss, difficulty and kill or wipe.
+  ends (chained pulls included), with the boss, difficulty and kill or
+  wipe, per character.
 - **Threat in the meter.** A bar along the bottom of the meter shows your
   threat on the enemy you're most at risk on: your target, your focus or
   any enemy with a nameplate (so mobs pulled by AoE count; "+2" means two
@@ -39,6 +40,8 @@ meter is missing.
   next starts.
 - **Scorecard.** After a boss: deaths, avoidable damage and what caused it,
   interrupts, dispels, and your DPS against your last pull on the same boss.
+- **Minimap add-on button** (the add-on compartment): click to show or hide
+  the meter, right-click for settings.
 - **Settings page** under **Options → AddOns → Stormglass**, navigable with
   a gamepad.
 

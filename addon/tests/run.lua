@@ -19,9 +19,11 @@ end
 
 -- Load the add-on fresh, as a new game session would. savedDB simulates
 -- SavedVariables carried over from a previous session.
-local function boot(savedDB)
+local function boot(savedDB, beforeLogin, charDB)
     wow.reset()
     wow.install(_G)
+    if beforeLogin then beforeLogin() end
+    _G.StormglassCharDB = charDB
     _G.StormglassDB = savedDB
     _G.Stormglass = nil
     _G.SLASH_STORMGLASS1, _G.SLASH_STORMGLASS2 = nil, nil
@@ -58,6 +60,12 @@ end
 
 local tests = {}
 
+-- Threat events only set a flag; the update runs on the next tick.
+local function fireThreat(event, ...)
+    wow.fire(event, ...)
+    wow.tick(_G.Stormglass.Threat.driver, 1)
+end
+
 local function meter(SG) return SG.Window.frame end
 local function bar(SG, i) return meter(SG).bars[i] end
 local function text(fs) return wow.reveal(fs.text) end
@@ -66,6 +74,7 @@ tests["loads with defaults and registers slash commands"] = function()
     boot()
     assert(_G.StormglassDB.window.mode == "DamageDone")
     assert(_G.StormglassDB.history.keep == 30)
+    assert(_G.StormglassCharDB.fights, "fights saved per character")
     assert(_G.SLASH_STORMGLASS2 == "/storm")
     assert(window() and window().shown)
 end
@@ -226,7 +235,7 @@ tests["saved fights survive a relog"] = function()
     boot()
     sampleFight(1)
     wow.fire("PLAYER_REGEN_ENABLED")
-    local SG = boot(_G.StormglassDB)
+    local SG = boot(_G.StormglassDB, nil, _G.StormglassCharDB)
     assert(#SG.History:Fights() == 1)
     slash("fight 1")
     assert(SG.Window.view == SG.History:Get(1))
@@ -264,7 +273,7 @@ tests["collapsing shrinks the window to its header"] = function()
     f.Minimize.scripts.OnClick(f.Minimize)
     assert(f:GetHeight() == 200 and f.Body.shown)
     SG.db.window.collapsed = true
-    boot(_G.StormglassDB)
+    boot(_G.StormglassDB, nil, _G.StormglassCharDB)
     assert(window():GetHeight() == SG.Skin.HEADER_HEIGHT, "stays collapsed after reload")
 end
 
@@ -419,13 +428,13 @@ tests["threat bar in the meter"] = function()
     assert(text(tb.Name) == "Boar" and text(tb.Value) == "Not in combat")
     wow.units.target.combat = true
     wow.threat.player = { false, 1, 72, 79, 100 }
-    wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    fireThreat("UNIT_THREAT_LIST_UPDATE", "target")
     assert(text(tb.Value) == "72%", "scaled %: how close to pulling: " .. text(tb.Value))
     assert(tb.StatusBar.value == 72, "bar fills by the scaled value")
     assert(tb.StatusBar.Fill.color[1] == 1 and tb.StatusBar.Fill.color[2] == 1, "yellow: above the tank")
     wow.threat.player = { true, 3, 100, 100, 100 }
     wow.lead.player = 0   -- solo: no second place
-    wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    fireThreat("UNIT_THREAT_LIST_UPDATE", "target")
     assert(text(tb.Value) == "100%", "tanking: 100%, not the lead over second place")
     assert(tb.StatusBar.Fill.color[2] == 0, "red: holding aggro")
     tb.scripts.OnClick(tb)
@@ -452,7 +461,7 @@ tests["pull warning works with the threat window off"] = function()
     assert(not SG.db.threat.enabled, "window off by default")
     wow.units.target = { exists = true, hostile = true, combat = true }
     wow.threat.player = { false, 1, 95, 95, 100 }
-    wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    fireThreat("UNIT_THREAT_LIST_UPDATE", "target")
     assert(#wow.sounds == 1 and not threatFrame().shown)
 end
 
@@ -460,7 +469,7 @@ tests["old saves move threat into the meter once"] = function()
     local SG = boot({ threat = { enabled = true } })
     assert(SG.db.threat.enabled == false and SG.db.threat.inMeter)
     SG.db.threat.enabled = true
-    SG = boot(_G.StormglassDB)
+    SG = boot(_G.StormglassDB, nil, _G.StormglassCharDB)
     assert(SG.db.threat.enabled == true, "turning it back on sticks")
 end
 
@@ -497,7 +506,7 @@ tests["threat bar follows the mob you're most at risk on"] = function()
     assert(text(tb.Name) == "Wolf  +1", "AoE pulled a mob you aren't targeting: " .. text(tb.Name))
     wow.units.nameplate3 = nil
     wow.threat.player = { false, 1, 96, 105, 10 }
-    wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    fireThreat("UNIT_THREAT_LIST_UPDATE", "target")
     assert(text(tb.Name) == "Boar" and #wow.sounds == 1, "warned on the target")
 end
 
@@ -507,7 +516,7 @@ tests["threat bar keeps the last reading after the fight"] = function()
     wow.threat.player = { false, 1, 72, 79, 100 }
     SG.Window:UpdateThreatBar()
     wow.units.target = nil
-    wow.fire("PLAYER_TARGET_CHANGED")
+    fireThreat("PLAYER_TARGET_CHANGED")
     local tb = meter(SG).ThreatBar
     assert(text(tb.Name) == "Boar" and text(tb.Value) == "72%" and tb.alpha == 0.6, "held, dimmed")
 end
@@ -528,6 +537,111 @@ tests["leaving combat doesn't re-read live numbers"] = function()
     wow.setLive("Current", "DamageDone", { { name = "Me", amount = 100 } }, false)
     wow.combat = false
     wow.fire("PLAYER_REGEN_ENABLED")
+    assert(text(bar(SG, 1).Value) == before)
+end
+
+tests["chained pulls: every finished fight is saved"] = function()
+    local SG = boot()
+    sampleFight(1)
+    sampleFight(2)   -- next pull started before the first save ran
+    wow.fire("PLAYER_REGEN_ENABLED")
+    local f = SG.History:Fights()
+    assert(#f == 2 and f[1].sessionID == 1 and f[2].sessionID == 2, "both saved, oldest first")
+end
+
+tests["sessions from before login aren't saved again"] = function()
+    local SG = boot()
+    sampleFight(1)
+    wow.fire("PLAYER_REGEN_ENABLED")
+    assert(#SG.History:Fights() == 1)
+    -- /reload: the game still holds session 1
+    local saved = _G.StormglassDB
+    SG = boot(saved, function() sampleFight(1) end, _G.StormglassCharDB)
+    sampleFight(2)
+    wow.fire("PLAYER_REGEN_ENABLED")
+    local f = SG.History:Fights()
+    assert(#f == 2 and f[2].sessionID == 2, "only the new session added")
+end
+
+tests["auto reset waits until every fight is saved"] = function()
+    local SG = boot()
+    SG.Reset:SetAfterFight("always")
+    sampleFight(1)
+    sampleFight(2)
+    wow.fire("PLAYER_REGEN_ENABLED")
+    assert(#SG.History:Fights() == 2 and wow.meter.resets == 1, "both saved, one reset")
+end
+
+tests["threat bursts are handled once per update"] = function()
+    local SG = boot()
+    local calls = 0
+    local summary = SG.Threat.Summary
+    SG.Threat.Summary = function(self) calls = calls + 1 return summary(self) end
+    for _ = 1, 100 do wow.fire("UNIT_THREAT_LIST_UPDATE", "nameplate1") end
+    assert(calls == 0, "events only set a flag")
+    wow.tick(SG.Threat.driver, 1)
+    assert(calls == 1, "one read for the whole burst, got " .. calls)
+    SG.Threat.Summary = summary
+end
+
+tests["breakdown only listens for clicks while open"] = function()
+    local SG = boot()
+    local bd = _G.StormglassBreakdown
+    assert(not bd.events.GLOBAL_MOUSE_DOWN)
+    wow.setLive("Current", "DamageDone", { { name = "Bob", amount = 3, guid = "P-2" } }, false)
+    SG.Window:Refresh()
+    bar(SG, 1).scripts.OnClick(bar(SG, 1))
+    bd.scripts.OnShow(bd)
+    assert(bd.events.GLOBAL_MOUSE_DOWN)
+    SG.Breakdown:Close()
+    bd.scripts.OnHide(bd)
+    assert(not bd.events.GLOBAL_MOUSE_DOWN)
+end
+
+tests["live timer clears when combat ends"] = function()
+    local SG = boot()
+    wow.combat = true
+    wow.meter.duration = 22
+    SG.Window:Refresh()
+    assert(meter(SG).Timer.text == "[00:22] ")
+    wow.combat = false
+    wow.fire("PLAYER_REGEN_ENABLED")
+    assert(meter(SG).Timer.text == "")
+end
+
+tests["minimap compartment toggles the meter"] = function()
+    local SG = boot()
+    _G.Stormglass_OnCompartmentClick("Stormglass", "LeftButton")
+    assert(not SG.db.window.shown and not window().shown)
+    _G.Stormglass_OnCompartmentClick("Stormglass", "LeftButton")
+    assert(SG.db.window.shown and window().shown)
+end
+
+tests["instance reset says where to change it if the game refuses"] = function()
+    local SG = boot()
+    wow.secureCVars = { damageMeterResetOnNewInstance = true }
+    assert(SG.Reset:SetInstanceReset(true) == false)
+    assert(wow.output[#wow.output]:find("Advanced Options"))
+end
+
+tests["old shared fights move to the first character, once"] = function()
+    local SG = boot({ history = { keep = 30, fights = { { label = "Old", modes = {} } } } })
+    assert(#SG.History:Fights() == 1 and SG.History:Latest().label == "Old")
+    assert(_G.StormglassDB.history.fights == nil, "removed from the account")
+    -- another character: starts empty
+    SG = boot(_G.StormglassDB, nil, nil)
+    assert(#SG.History:Fights() == 0)
+end
+
+tests["saving a fight doesn't re-read the live view"] = function()
+    local SG = boot()
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 276 } }, false)
+    SG.Window:Refresh()
+    local before = text(bar(SG, 1).Value)
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 100 } }, false)
+    sampleFight(1)
+    wow.fire("PLAYER_REGEN_ENABLED")
+    wow.tick(meter(SG), 1)
     assert(text(bar(SG, 1).Value) == before)
 end
 
@@ -625,7 +739,7 @@ end
 tests["threat events reach a hidden window"] = function()
     boot()
     threatSetup(false)
-    wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    fireThreat("UNIT_THREAT_LIST_UPDATE", "target")
     assert(threatFrame().shown, "a hidden window gets no OnUpdate, so events refresh directly")
 end
 

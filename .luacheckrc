@@ -6,6 +6,10 @@ files["addon/Stormglass"] = {
     globals = {
         "Stormglass",
         "StormglassDB",
+        "StormglassCharDB",
+        "Stormglass_OnCompartmentClick",
+        "Stormglass_OnCompartmentEnter",
+        "Stormglass_OnCompartmentLeave",
         "SLASH_STORMGLASS1",
         "SLASH_STORMGLASS2",
         "SlashCmdList",

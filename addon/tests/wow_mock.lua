@@ -91,7 +91,7 @@ function M.reset()
     M.meter = { live = {}, sessions = {}, sources = {}, available = {}, liveSpells = {} }
     M.secretNames, M.secretRoles, M.playerRole = false, false, nil
     M.cvars, M.callbacks = {}, {}
-    M.lead, M.mobThreat = {}, {}
+    M.lead, M.mobThreat, M.secureCVars = {}, {}, nil
 end
 
 -- meter helpers -------------------------------------------------------------
@@ -284,7 +284,11 @@ function M.install(env)
     }
     env.C_CVar = {
         GetCVarBool = function(name) return M.cvars[name] == "1" end,
-        SetCVar = function(name, value) M.cvars[name] = value end,
+        SetCVar = function(name, value)
+            if M.secureCVars and M.secureCVars[name] then return false end
+            M.cvars[name] = value
+            return true
+        end,
     }
     env.EventRegistry = {
         RegisterCallback = function(_, event, fn, owner) M.callbacks[event] = function() fn(owner) end end,

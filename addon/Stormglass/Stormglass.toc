@@ -3,7 +3,12 @@
 ## Notes: Damage, healing and threat meter for WoW Forever, with fight history and insights.
 ## Author: sajense
 ## Version: @project-version@
+## Category: Combat
 ## SavedVariables: StormglassDB
+## SavedVariablesPerCharacter: StormglassCharDB
+## AddonCompartmentFunc: Stormglass_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: Stormglass_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: Stormglass_OnCompartmentLeave
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_02
 
 Core.lua
