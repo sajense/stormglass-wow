@@ -63,6 +63,24 @@ commands.clear = function()
     SG:Print("saved fights cleared")
 end
 
+-- The minimap add-on compartment (## AddonCompartmentFunc in the TOC):
+-- click shows or hides the meter, right-click opens settings.
+function Stormglass_OnCompartmentClick(_, button)
+    if button == "RightButton" then commands.options() else commands.toggle() end
+end
+
+function Stormglass_OnCompartmentEnter(_, frame)
+    GameTooltip:SetOwner(frame, "ANCHOR_LEFT")
+    GameTooltip:SetText("Stormglass")
+    GameTooltip:AddLine("Click: show or hide the meter", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
+    GameTooltip:Show()
+end
+
+function Stormglass_OnCompartmentLeave()
+    GameTooltip:Hide()
+end
+
 SLASH_STORMGLASS1 = "/stormglass"
 SLASH_STORMGLASS2 = "/storm"
 SlashCmdList.STORMGLASS = function(msg)

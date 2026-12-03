@@ -21,13 +21,13 @@ meter is missing.
   your own bar opens; others open once combat ends (the game hides their
   identity from add-ons until then).
 - **Fight history that survives relogs.** Each fight is saved when combat
-  ends, with the boss, difficulty and kill or wipe.
+  ends (chained pulls included), with the boss, difficulty and kill or
+  wipe, per character.
 - **Threat in the meter.** A bar along the bottom of the meter shows your
   threat on the enemy you're most at risk on: your target, your focus or
   any enemy with a nameplate (so mobs pulled by AoE count; "+2" means two
-  more mobs you're on). Numbers and colours are the game's own, as on the
-  target frame: your % of the tank's threat (you pull at 110% in melee,
-  130% at range), or your lead over second place while tanking; grey,
+  more mobs you're on). 100% while you hold aggro; otherwise how close you
+  are to pulling it (100% = you pull). Colours are the game's own: grey,
   yellow, orange, red. After the fight the last reading stays, dimmed.
   Click it for the whole group's threat; a separate threat window is
   optional. A pull warning (mark + sound) at a threshold you choose.
@@ -40,6 +40,8 @@ meter is missing.
   next starts.
 - **Scorecard.** After a boss: deaths, avoidable damage and what caused it,
   interrupts, dispels, and your DPS against your last pull on the same boss.
+- **Minimap add-on button** (the add-on compartment): click to show or hide
+  the meter, right-click for settings.
 - **Settings page** under **Options → AddOns → Stormglass**, navigable with
   a gamepad.
 

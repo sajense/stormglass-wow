@@ -43,8 +43,10 @@ function B:Create()
     f.Body.Empty:SetPoint("TOPLEFT", f.Header, "BOTTOMLEFT", 4, -8)
     f.Body.Empty:SetPoint("RIGHT", -4, 0)
     f.bars = {}
-    -- Like Blizzard's: a click anywhere else closes it.
-    f:RegisterEvent("GLOBAL_MOUSE_DOWN")
+    -- Like Blizzard's: a click anywhere else closes it. Only listened to
+    -- while open (the event fires for every click in the game).
+    f:SetScript("OnShow", function() f:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
+    f:SetScript("OnHide", function() f:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
     f:SetScript("OnEvent", function()
         if f:IsShown() and not f:IsMouseOver() and not (SG.Window.frame and SG.Window.frame:IsMouseOver()) then
             B:Close()

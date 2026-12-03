@@ -276,8 +276,11 @@ function W:UpdateShown()
     if show and c.autoHide and not self.preview and not InCombatLockdown() and not IsInGroup() then
         show = false
     end
+    local was = self.frame and self.frame:IsShown()
     if self.frame then self.frame:SetShown(show) end
-    if show then self:Refresh() end
+    -- Only redraw when the window appears: entering or leaving combat
+    -- must not re-read the live numbers (see the meter event filter).
+    if show and not was then self:Refresh() end
 end
 
 function W:SetShown(v)
@@ -311,7 +314,8 @@ function W:SetPreview(on)
     self.preview = on
     if self.frame then
         if on and cfg().shown then self.frame:Show() end
-        if on then self:Refresh() else self:UpdateShown() end
+        if not on then self:UpdateShown() end
+        self:Refresh()
     end
 end
 
@@ -322,7 +326,7 @@ function W:HoldFight(fight)
         self.view = fight
         self.held = true
     end
-    self.dirty = true
+    self:Refresh()
 end
 
 -- Threat bar --------------------------------------------------------------
@@ -348,7 +352,7 @@ function W:BuildThreatBar()
     self:UpdateThreatBar()
 end
 
-function W:UpdateThreatBar()
+function W:UpdateThreatBar(summary)
     local f = self.frame
     local b = f and f.ThreatBar
     if not b then return end
@@ -356,7 +360,7 @@ function W:UpdateThreatBar()
     f.footerHeight = on and (K.BAR_HEIGHT + K.BAR_SPACING + 4) or 0
     if not on then b:Hide() return end
     local s = self.preview and { active = true, target = "Target", plain = true, status = 1, scaled = 72,
-        pct = 79, others = 0, color = SG.Threat.Color(1) } or SG.Threat:Summary()
+        pct = 79, others = 0, color = SG.Threat.Color(1) } or summary or SG.Threat:Summary()
     local held = false
     if s.active then
         self.lastThreat = s
@@ -387,6 +391,7 @@ function W:ShowFight(index)
     local fight = SG.History:Get(index)
     if fight then self.view, self.held = fight, false end
     self:SetShown(true)
+    self:Refresh()
 end
 
 -- Like Blizzard's meter: saved fights always show their length; live
@@ -433,8 +438,17 @@ function W:OnLogin()
     f:SetScript("OnMouseWheel", function(_, delta) W:StepMode(delta < 0 and 1 or -1) end)
 
     local function mark() W.dirty = true end
-    SG:On("DAMAGE_METER_CURRENT_SESSION_UPDATED", mark)
-    SG:On("DAMAGE_METER_COMBAT_SESSION_UPDATED", mark)
+    -- Like Blizzard's meter, only redraw for updates to the type being
+    -- shown. The game sends one for every type (damage taken, healing, ...);
+    -- redrawing damage on a damage-taken update re-read your per-second
+    -- between your own hits, after it had already dropped.
+    SG:On("DAMAGE_METER_COMBAT_SESSION_UPDATED", function(_, meterType)
+        local shown = Enum.DamageMeterType and Enum.DamageMeterType[cfg().mode]
+        if type(W.view) == "string" and shown ~= nil and meterType == shown then W.dirty = true end
+    end)
+    SG:On("DAMAGE_METER_CURRENT_SESSION_UPDATED", function()
+        if W.view == "Current" then W.dirty = true end
+    end)
     SG:On("DAMAGE_METER_RESET", mark)
     SG:On("PLAYER_REGEN_DISABLED", function()
         -- A new fight: a fight held after an auto reset gives way to the
@@ -442,7 +456,15 @@ function W:OnLogin()
         if W.held then W.view, W.held = "Current", false end
         W:UpdateShown()
     end)
-    SG:On("PLAYER_REGEN_ENABLED", function() W:UpdateShown() end)
+    SG:On("PLAYER_REGEN_ENABLED", function()
+        W:UpdateShown()
+        -- Live views have no timer out of combat (without re-reading bars).
+        if W.frame and type(W.view) == "string" then W.frame.Timer:SetText("") end
+    end)
     SG:On("GROUP_ROSTER_UPDATE", function() W:UpdateShown() end)
-    SG.History:OnChange(mark)
+    -- A saved fight changed: redraw only when one is on screen. (Redrawing
+    -- the live view here would re-read the game's numbers after combat.)
+    SG.History:OnChange(function()
+        if type(W.view) == "table" then W.dirty = true end
+    end)
 end

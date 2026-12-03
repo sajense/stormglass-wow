@@ -1,12 +1,13 @@
 -- Stormglass: threat, for the meter's threat bar and Threat view and the
 -- optional threat window.
 --
--- Numbers and colours follow Blizzard's own target-frame threat display:
--- the number is your raw share of the tank's threat while you aren't
--- tanking (you pull at 110% in melee, 130% at range) and your lead over
--- second place while you are; the colour is GetThreatStatusColor(status):
--- grey below the tank, yellow above it, orange about to take or losing
--- aggro, red holding it. Bars fill by the scaled value (100 = you pull).
+-- The number is the scaled percentage: 100% when you hold aggro, and how
+-- close you are to pulling it otherwise (100% = you pull). (Blizzard's
+-- target frame shows the lead over second place while tanking, which is 0
+-- solo and jumps to hundreds when someone else joins: not useful here.)
+-- Colours are the game's own, GetThreatStatusColor(status): grey below the
+-- tank, yellow above it, orange about to take or losing aggro, red holding
+-- it.
 --
 -- UnitDetailedThreatSituation works per (unit, mob) pair; there is no full
 -- threat list. Against some enemies (bosses especially) the values are
@@ -39,14 +40,9 @@ function T.Color(status, isTanking)
     return { r, g, b }
 end
 
--- The number Blizzard shows: lead over second place while tanking,
--- otherwise raw percent of the tank's threat. May be secret.
-function T.Display(unit, mob, isTanking, raw)
-    if not S.IsSecret(isTanking) and isTanking then
-        local lead = UnitThreatPercentageOfLead(unit, mob)
-        if S.Present(lead) then return lead end
-    end
-    return raw
+-- The number shown: the scaled percentage (may be secret).
+function T.Display(scaled)
+    return scaled
 end
 
 -- Plain role, or nil when unknown or secret.
@@ -74,11 +70,10 @@ function T:Units()
         if u == "player" then return 1 end
         return 2
     end
-    local order = {}
-    for i, u in ipairs(units) do order[u] = i end
+    local order, w = {}, {}
+    for i, u in ipairs(units) do order[u], w[u] = i, weight(u) end
     table.sort(units, function(a, b)
-        local wa, wb = weight(a), weight(b)
-        if wa ~= wb then return wa < wb end
+        if w[a] ~= w[b] then return w[a] < w[b] end
         return order[a] < order[b]
     end)
     return units
@@ -107,7 +102,7 @@ function T:Rows(mob)
         end)
     end
     for _, r in ipairs(rows) do
-        r.pct = T.Display(r.unit, mob, r.isTanking, r.raw)
+        r.pct = T.Display(r.scaled)
         r.color = T.Color(r.status, r.isTanking)
     end
     return rows, plain
@@ -166,7 +161,7 @@ function T:Summary()
         best.active = true
         best.target = UnitName(best.unit)
         best.others = count - 1
-        best.pct = T.Display("player", best.unit, best.isTanking, best.raw)
+        best.pct = T.Display(best.scaled)
         best.color = T.Color(best.status, best.isTanking)
         return best
     end
@@ -238,9 +233,9 @@ end
 -- Warn once each time you climb past the threshold on any mob you can
 -- see (target, focus, nameplates) without tanking it. Asks about "player"
 -- directly, so it works in a raid too.
-function T:CheckWarning()
+function T:CheckWarning(s)
     local c = cfg()
-    local s = self:Summary()
+    s = s or self:Summary()
     local isTanking, scaled = s.isTanking, s.scaled
     if not s.active or not s.plain or scaled == nil or isTanking or role("player") == "TANK" then
         self.warned = false
@@ -301,8 +296,9 @@ function T:Refresh()
     end
     -- The pull warning works whether or not the window is shown.
     local active = self:IsActive()
+    local s = self.summary or self:Summary()
     local high = false
-    if self:AnyActive() then high = self:CheckWarning() else self.warned = false end
+    if s.active then high = self:CheckWarning(s) else self.warned = false end
     if not cfg().enabled or not active then
         f:Hide()
         return
@@ -327,26 +323,43 @@ function T:Draw(rows)
     end
 end
 
+-- Everything threat shows, updated together: the pull warning, the
+-- meter's threat bar and Threat view, and the threat window. Threat
+-- events come in bursts (per unit, per mob; hundreds a second in a raid),
+-- so they only set a flag, and one small always-shown frame does the work
+-- at most ten times a second, reading the mobs once per update.
+T.INTERVAL = 0.1
+
+function T:Update()
+    self.pending = false
+    self.summary = self:Summary()
+    self:Refresh()
+    SG.Window:UpdateThreatBar(self.summary)
+    if SG.db.window.mode == "Threat" then SG.Window.dirty = true end
+    self.summary = nil
+end
+
 function T:OnLogin()
     self:Create()
-    -- Throttled to once a frame while shown; straight through while hidden
-    -- (a hidden frame gets no OnUpdate).
-    local function mark()
-        if T.frame:IsShown() then T.dirty = true else T:Refresh() end
-        if SG.db.window.mode == "Threat" then SG.Window.dirty = true end
-        SG.Window:UpdateThreatBar()
-    end
+    local driver = CreateFrame("Frame")
+    local since = 0
+    driver:SetScript("OnUpdate", function(_, elapsed)
+        since = since + elapsed
+        if T.pending and since >= T.INTERVAL then
+            since = 0
+            T:Update()
+        end
+    end)
+    self.driver = driver
+    local function mark() T.pending = true end
     SG:On("UNIT_THREAT_LIST_UPDATE", mark)
     SG:On("UNIT_THREAT_SITUATION_UPDATE", mark)
     SG:On("GROUP_ROSTER_UPDATE", mark)
-    -- The frame is hidden (no OnUpdate) until something shows it.
-    local function now()
-        T:Refresh()
-        if SG.db.window.mode == "Threat" then SG.Window.dirty = true end
-        SG.Window:UpdateThreatBar()
-    end
-    SG:On("PLAYER_TARGET_CHANGED", now)
-    SG:On("UNIT_FLAGS", function(_, unit) if unit == "target" then now() end end)
-    SG:On("PLAYER_REGEN_DISABLED", now)
-    SG:On("PLAYER_REGEN_ENABLED", now)
+    SG:On("PLAYER_TARGET_CHANGED", mark)
+    SG:On("PLAYER_FOCUS_CHANGED", mark)
+    SG:On("NAME_PLATE_UNIT_ADDED", mark)
+    SG:On("NAME_PLATE_UNIT_REMOVED", mark)
+    SG:On("UNIT_FLAGS", function(_, unit) if unit == "target" then mark() end end)
+    SG:On("PLAYER_REGEN_DISABLED", mark)
+    SG:On("PLAYER_REGEN_ENABLED", mark)
 end
