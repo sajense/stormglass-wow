@@ -60,9 +60,11 @@ local function newRegion(kind, name, parent)
     function methods:SetSize(w, h) self.width, self.height = w, h end
     function methods:SetWidth(w) self.width = w end
     function methods:SetHeight(h) self.height = h end
-    function methods:GetWidth() return self.width or 0 end
-    function methods:GetHeight() return self.height or 0 end
+    function methods:GetWidth() return rawget(self, "width") or 0 end
+    function methods:GetHeight() return rawget(self, "height") or 0 end
     function methods:SetAlpha(a) self.alpha = a end
+    function methods:SetTexture(tex) self.texture, self.atlas = tex, nil end
+    function methods:SetAtlas(a) self.atlas, self.texture = a, nil end
     function methods:SetVertexColor(red, green, blue) self.color = { red, green, blue } end
     function methods:SetupMenu(gen) self.menu = gen end
     function methods:OverrideText(s) self.text = s end
@@ -86,7 +88,7 @@ function M.reset()
     M.units = {}                               -- unit -> { name=, exists=, hostile=, combat=, role= }
     M.threat = {}                              -- [unit] = { isTanking, status, scaled, raw, rawThreat }
     M.instance = { "Testing Grounds", "party", 1 }
-    M.meter = { live = {}, sessions = {}, sources = {}, available = {} }
+    M.meter = { live = {}, sessions = {}, sources = {}, available = {}, liveSpells = {} }
     M.secretNames, M.secretRoles, M.playerRole = false, false, nil
     M.cvars, M.callbacks = {}, {}
 end
@@ -129,13 +131,15 @@ function M.addSession(id, duration, modes)
 end
 
 -- Live sessions: rows of { name=, class=, amount= } in server order; secret wraps every amount.
-function M.setLive(which, key, rows, secret)
+function M.setLive(which, key, rows, secret, duration)
     local wrap = secret and M.secret or function(v) return v end
-    local session = { combatSources = {}, maxAmount = 0, totalAmount = 0 }
+    local session = { combatSources = {}, maxAmount = 0, totalAmount = 0,
+                      durationSeconds = duration and wrap(duration) or nil }
     local max = 0
     for _, row in ipairs(rows) do
         session.combatSources[#session.combatSources + 1] = {
             name = secret and M.secret(row.name) or row.name, classFilename = row.class or "MAGE",
+            sourceGUID = row.guid and wrap(row.guid), specIconID = wrap(row.spec or 0),
             totalAmount = wrap(row.amount), amountPerSecond = wrap(row.amount / 10),
             isLocalPlayer = row.isPlayer or false,
         }
@@ -143,6 +147,19 @@ function M.setLive(which, key, rows, secret)
     end
     session.maxAmount = wrap(max)
     M.meter.live[which .. ":" .. TYPES[key]] = session
+end
+
+-- Spells for a live source: rows of { spellID=, amount= }.
+function M.setLiveSpells(which, key, guid, spells, secret)
+    local wrap = secret and M.secret or function(v) return v end
+    local s = { combatSpells = {}, maxAmount = 0, totalAmount = 0 }
+    for _, sp in ipairs(spells) do
+        s.combatSpells[#s.combatSpells + 1] = { spellID = wrap(sp.spellID), totalAmount = wrap(sp.amount),
+            amountPerSecond = wrap(sp.amount / 10), creatureName = "" }
+        if sp.amount > s.maxAmount then s.maxAmount = sp.amount end
+    end
+    s.maxAmount = wrap(s.maxAmount)
+    M.meter.liveSpells[which .. ":" .. TYPES[key] .. ":" .. guid] = s
 end
 
 -- install -------------------------------------------------------------------
@@ -171,7 +188,17 @@ function M.install(env)
     env.PlaySound = function(id) M.sounds[#M.sounds + 1] = id end
     env.C_Timer = { After = function(_, fn) fn() end }
     env.C_AddOns = { GetAddOnMetadata = function() return "test" end }
-    env.C_Spell = { GetSpellInfo = function(id) return { name = "Spell " .. id } end }
+    env.C_Spell = {
+        GetSpellInfo = function(id) return { name = "Spell " .. tostring(M.reveal(id)) } end,
+        GetSpellName = function(id)
+            local s = "Spell " .. tostring(M.reveal(id))
+            if M.isSecret(id) then return M.secret(s) end
+            return s
+        end,
+        GetSpellTexture = function(id) return M.isSecret(id) and M.secret(1000) or 1000 + id end,
+    }
+    env.GetClassAtlas = function(class) return "classicon-" .. class:lower() end
+    env.UnitGUID = function(u) return u == "player" and "Player-1" or nil end
     env.AbbreviateLargeNumbers = function(v)
         if M.isSecret(v) then return M.secret("abbr") end
         if v >= 1000 then
@@ -230,6 +257,12 @@ function M.install(env)
             local s = M.meter.sessions[id]
             if not s then error("no such session") end
             return s[t] or { combatSources = {}, maxAmount = 0, totalAmount = 0 }
+        end,
+        GetCombatSessionSourceFromType = function(st, t, guid)
+            if M.isSecret(guid) then error("secret argument") end
+            local which = st == 0 and "Overall" or "Current"
+            local s = M.meter.liveSpells[which .. ":" .. t .. ":" .. tostring(guid)]
+            return s or { combatSpells = {}, maxAmount = 0, totalAmount = 0 }
         end,
         GetCombatSessionSourceFromID = function(id, t, guid)
             local s = M.meter.sources[id] and M.meter.sources[id][t] and M.meter.sources[id][t][guid]

@@ -86,6 +86,39 @@ function T:Rows(mob)
     return rows, plain
 end
 
+-- Rows for the meter's Threat mode: same data, class-coloured bars.
+function T:MeterRows()
+    if not self:IsActive() then return {} end
+    local rows = self:Rows("target")
+    for i, r in ipairs(rows) do
+        if r.plain then r.rank = i end
+    end
+    return rows
+end
+
+-- What the game says right now, for /storm threat.
+function T:Explain()
+    local lines = {}
+    local function add(fmt, ...) lines[#lines + 1] = string.format(fmt, ...) end
+    add("threat window: %s", cfg().enabled and "on" or "off (Options > AddOns > Stormglass)")
+    if not UnitExists("target") then
+        add("no target: the window shows while you target an enemy in combat")
+        return lines
+    end
+    add("target: hostile=%s, in combat=%s", tostring(UnitCanAttack("player", "target")),
+        tostring(UnitAffectingCombat("target")))
+    local isTanking, status, scaled = UnitDetailedThreatSituation("player", "target")
+    if not S.Present(status) then
+        add("you are not on the target's threat list")
+    elseif not S.AllPlain(isTanking, status, scaled) then
+        add("your threat on this target is hidden by the game (shown as bars only)")
+    else
+        add("your threat: %s%%, tanking=%s", tostring(scaled), tostring(isTanking))
+    end
+    add("rows: %d", #self:Rows("target"))
+    return lines
+end
+
 function T:Create()
     if self.frame then return end
     local f = K.Window("StormglassThreat", cfg(), { minHeight = K.HEADER_HEIGHT + K.BAR_HEIGHT + 8 })
@@ -209,12 +242,16 @@ function T:OnLogin()
     -- (a hidden frame gets no OnUpdate).
     local function mark()
         if T.frame:IsShown() then T.dirty = true else T:Refresh() end
+        if SG.db.window.mode == "Threat" then SG.Window.dirty = true end
     end
     SG:On("UNIT_THREAT_LIST_UPDATE", mark)
     SG:On("UNIT_THREAT_SITUATION_UPDATE", mark)
     SG:On("GROUP_ROSTER_UPDATE", mark)
     -- The frame is hidden (no OnUpdate) until something shows it.
-    local function now() T:Refresh() end
+    local function now()
+        T:Refresh()
+        if SG.db.window.mode == "Threat" then SG.Window.dirty = true end
+    end
     SG:On("PLAYER_TARGET_CHANGED", now)
     SG:On("UNIT_FLAGS", function(_, unit) if unit == "target" then now() end end)
     SG:On("PLAYER_REGEN_DISABLED", now)

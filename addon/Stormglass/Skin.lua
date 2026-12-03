@@ -220,8 +220,15 @@ function K.NewBar(f, i)
     b:SetPoint("TOPLEFT", f.Header, "BOTTOMLEFT", 2, -((i - 1) * (K.BAR_HEIGHT + K.BAR_SPACING)))
     b:SetPoint("RIGHT", f.Body, "RIGHT", 0, 0)
 
+    -- Class / spec / spell icon on the left, like Blizzard's bars.
+    b.Icon = b:CreateTexture(nil, "ARTWORK")
+    b.Icon:SetSize(K.BAR_HEIGHT, K.BAR_HEIGHT)
+    b.Icon:SetPoint("LEFT")
+    b.Icon:SetTexCoord(0.0625, 0.9, 0.0626, 0.9)
+
     local sb = CreateFrame("StatusBar", nil, b)
-    sb:SetPoint("TOPLEFT", 0, -1)
+    sb:SetPoint("LEFT", b.Icon, "RIGHT", 0, 0)
+    sb:SetPoint("TOP", 0, -1)
     sb:SetPoint("BOTTOMRIGHT", -4, 1)
     local fill = sb:CreateTexture(nil, "ARTWORK")
     fill:SetAtlas(K.ART.bar)
@@ -257,11 +264,31 @@ function K.Bar(f, i)
     return f.bars[i] or K.NewBar(f, i)
 end
 
--- Fill a bar. Any of amount / perSecond / max / name may be secret.
--- row: { rank, name, class, amount, max, perSecond, text }. The value
--- reads "amount (perSecond)"; per-second modes put their per-second number
--- in amount and the total in perSecond, like Blizzard's DPS view.
+-- The bar's icon: a texture (spec or spell icon, may be secret), else the
+-- class icon, else none. Same order as Blizzard's meter.
+local function setIcon(b, row)
+    local icon = row.icon
+    if S.IsSecret(icon) or (icon and icon ~= 0) then
+        b.Icon:SetTexture(icon)
+        b.Icon:SetTexCoord(0.0625, 0.9, 0.0626, 0.9)
+        b.Icon:Show()
+    elseif row.class and row.class ~= "" and GetClassAtlas then
+        b.Icon:SetAtlas(GetClassAtlas(row.class))
+        b.Icon:SetTexCoord(0, 1, 0, 1)
+        b.Icon:Show()
+    else
+        b.Icon:SetTexture(nil)
+        b.Icon:Show()   -- keep the space so bars line up
+    end
+end
+
+-- Fill a bar. Any of amount / perSecond / max / name / icon may be secret.
+-- row: { rank, name, class, icon, amount, max, perSecond, percent, text }.
+-- The value reads "amount (perSecond)" and, when known, " percent%";
+-- per-second modes put their per-second number in amount and the total in
+-- perSecond, like Blizzard's DPS view.
 function K.SetBar(b, row)
+    setIcon(b, row)
     local sb = b.StatusBar
     sb:SetMinMaxValues(0, S.Or(row.max, 1))
     sb:SetValue(S.Or(row.amount, 0))
@@ -273,6 +300,8 @@ function K.SetBar(b, row)
     end
     if row.text then
         b.Value:SetText(row.text)
+    elseif S.Present(row.perSecond) and row.percent then
+        b.Value:SetFormattedText("%s (%s) %d%%", S.Abbrev(row.amount), S.Abbrev(row.perSecond), row.percent)
     elseif S.Present(row.perSecond) then
         b.Value:SetFormattedText("%s (%s)", S.Abbrev(row.amount), S.Abbrev(row.perSecond))
     else

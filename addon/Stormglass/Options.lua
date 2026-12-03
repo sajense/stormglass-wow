@@ -49,9 +49,10 @@ function O:Build()
         function() return w.locked end,
         function(v) SG:SetLocked(v) end,
         "Stops the meter and threat windows from being moved or resized.")
-    checkbox("WINDOW_AUTOHIDE", "Hide when solo and out of combat", false,
+    checkbox("WINDOW_AUTOHIDE", "Auto-hide when solo", false,
         function() return w.autoHide end,
-        function(v) w.autoHide = v; SG.Window:UpdateShown() end)
+        function(v) w.autoHide = v; SG.Window:UpdateShown() end,
+        "Hide the meter out of combat when you're not in a group.")
     slider("WINDOW_SCALE", "Window size", 100, 60, 160, 10,
         function() return math.floor(w.scale * 100 + 0.5) end,
         function(v)
@@ -71,7 +72,7 @@ function O:Build()
         function(v) return string.format("%d%%", v) end)
 
     -- Resetting
-    checkbox("RESET_INSTANCE", "Reset when entering a new instance", false,
+    checkbox("RESET_INSTANCE", "Reset on new instance", false,
         function() return SG.Reset:InstanceReset() end,
         function(v) SG.Reset:SetInstanceReset(v) end,
         "The game's own Auto Reset Damage Meter setting (also under Options > "
@@ -90,10 +91,12 @@ function O:Build()
         .. "This also resets the game's own meter, which shows the same data.")
 
     -- Threat
-    checkbox("THREAT_ENABLED", "Show threat", true,
+    checkbox("THREAT_ENABLED", "Show threat window", true,
         function() return t.enabled end,
         function(v) t.enabled = v; SG.Threat:Refresh() end,
-        "Your and your group's threat on your target. Against some bosses the "
+        "A separate window with your and your group's threat on your target. It "
+        .. "appears while you target an enemy you're fighting. Threat is also a "
+        .. "mode in the meter (arrow by its title > Threat). Against some bosses the "
         .. "game hides exact numbers in combat; the bars still fill.")
     slider("THREAT_WARN", "Warn at threat", 90, 50, 100, 5,
         function() return t.warnAt end,
