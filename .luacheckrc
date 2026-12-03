@@ -11,6 +11,7 @@ files["addon/Stormglass"] = {
         "SlashCmdList",
     },
     read_globals = {
+        "AbbreviateLargeNumbers",
         "AbbreviateNumbers",
         "C_AddOns",
         "C_CVar",
@@ -21,6 +22,7 @@ files["addon/Stormglass"] = {
         "Enum",
         "EventRegistry",
         "GameTooltip",
+        "GamepadMode", -- sg:forever-only
         "GetInstanceInfo",
         "GetServerTime",
         "GetNumGroupMembers",

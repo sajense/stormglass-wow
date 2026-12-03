@@ -6,6 +6,7 @@ _G.Stormglass = SG
 SG.version = (C_AddOns and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")) or "dev"
 
 local DEFAULTS = {
+    blocked = {},              -- last few blocked actions (see Blocked.lua)
     window = {
         shown = true,
         locked = false,

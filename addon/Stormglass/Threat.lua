@@ -95,7 +95,7 @@ function T:Create()
     f.Title:SetWordWrap(false)
     f.Title:SetPoint("LEFT", f.Timer, "RIGHT", 0, 0)
     f.Title:SetPoint("RIGHT", f.Settings, "LEFT", -4, 0)
-    f.Settings:SetupMenu(function(_, root)
+    K.Menu(f.Settings, function(_, root)
         root:CreateButton(SG.Source.String("SETTINGS", "Settings"), function() SG.Options:Open() end)
         root:CreateCheckbox("Warning sound", function() return cfg().sound end,
             function() cfg().sound = not cfg().sound SG.Options.Refresh() end)
@@ -104,7 +104,7 @@ function T:Create()
             T:Refresh()
             SG.Options.Refresh()
         end)
-    end)
+    end, f.Header)
     -- Bars recolour by threat status rather than class.
     function f.OnBarCreated(_, b) b.threat = true end
     f:SetScript("OnUpdate", function()

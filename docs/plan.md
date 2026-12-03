@@ -100,6 +100,23 @@ Second pass (before the first release):
 - Saved data: per-spell detail now for damage, healing and avoidable
   damage only, top 10 spells, to keep the saved file small in raids.
 
+## First in-game test (December 2026)
+
+- "Stormglass has been blocked from an action only available to the
+  Blizzard UI" after opening the session dropdown on a Steam Deck. Blizzard's
+  menu system, opened from add-on code in Forever's gamepad mode, sets up
+  gamepad bindings that run tainted and get Blizzard's crossbar blocked
+  (DeckHand hit the same thing). All header menus now use `Choice.lua`,
+  ported from DeckHand: lookalike lists opened through
+  `GamepadMode.FrameControlsManager:HandlePopupShown`. `Blocked.lua`
+  prints what was blocked, if anything still is.
+- Live timer showed `[7480:12]`: out of combat the server's session spans
+  the login. Like Blizzard's meter, live views only show a timer in combat.
+- Numbers like `4.43013…`: now `AbbreviateLargeNumbers` (C, accepts
+  secrets), the same formatter as Blizzard's meter: `33,625 (40.3)`.
+- Blank session button: the template's own text was used; now a plain
+  button with the same art and our own label.
+
 ## Resetting and Edit Mode (December 2026)
 
 - The game's only automatic reset is the CVar `damageMeterResetOnNewInstance`

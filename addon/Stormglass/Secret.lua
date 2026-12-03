@@ -50,10 +50,13 @@ function S.AllPlain(...)
     return true
 end
 
--- Text for a number that may be secret. AbbreviateNumbers accepts secrets
--- from tainted code and returns a secret string FontString:SetText can show.
+-- Text for a number that may be secret, formatted like Blizzard's meter
+-- ("33,625", "40.3", "1.2M"). AbbreviateLargeNumbers is a C function that
+-- accepts secrets from add-on code and returns a secret string that
+-- FontString:SetText can show.
 function S.Abbrev(v)
     if not S.Present(v) then return "" end
+    if AbbreviateLargeNumbers then return AbbreviateLargeNumbers(v) end
     if AbbreviateNumbers then return AbbreviateNumbers(v) end
     if S.IsSecret(v) then return v end
     return tostring(math.floor(v + 0.5))
