@@ -172,6 +172,15 @@ function M.install(env)
     env.C_Timer = { After = function(_, fn) fn() end }
     env.C_AddOns = { GetAddOnMetadata = function() return "test" end }
     env.C_Spell = { GetSpellInfo = function(id) return { name = "Spell " .. id } end }
+    env.AbbreviateLargeNumbers = function(v)
+        if M.isSecret(v) then return M.secret("abbr") end
+        if v >= 1000 then
+            local s = tostring(math.floor(v + 0.5)):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+            return (s:gsub("^,", ""))
+        end
+        if v ~= math.floor(v) then return string.format("%.1f", v) end
+        return string.format("%d", v)
+    end
     env.AbbreviateNumbers = function(v)
         if M.isSecret(v) then return M.secret("abbr") end
         return tostring(math.floor(v + 0.5))
@@ -259,7 +268,8 @@ function M.menu(dropdown)
         return d
     end
     local root = desc()
-    dropdown.menu(dropdown, root)
+    local gen = dropdown.menuGen or dropdown.menu
+    gen(dropdown, root)
     return root
 end
 

@@ -8,6 +8,8 @@
 
 Core.lua
 Secret.lua
+Blocked.lua
+Choice.lua
 Skin.lua
 Source.lua
 History.lua

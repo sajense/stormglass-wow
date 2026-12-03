@@ -100,6 +100,10 @@ tests["live meter out of combat is sorted, with per-second"] = function()
     SG.Window:Refresh()
     assert(text(bar(SG, 1).Name) == "1. Low", "live keeps server order even out of combat")
     assert(text(bar(SG, 1).Value) == "10 (1)", text(bar(SG, 1).Value))
+    wow.setLive("Current", "DamageDone", { { name = "Agas", amount = 33625 } }, false)
+    SG.Window:Refresh()
+    assert(text(bar(SG, 1).Value) == "33,625 (3,363)" or text(bar(SG, 1).Value) == "33,625 (3362.5)",
+        "formatted like Blizzard's meter: " .. text(bar(SG, 1).Value))
     SG.db.window.mode = "Dps"
     wow.setLive("Current", "Dps", { { name = "High", amount = 990 }, { name = "Low", amount = 10 } }, false)
     SG.Window:Refresh()
@@ -141,10 +145,15 @@ end
 
 tests["header shows mode, view and timer"] = function()
     local SG = boot()
-    wow.meter.duration = 83
+    wow.meter.duration = 7480
     SG.Window:Refresh()
     local f = meter(SG)
+    assert(f.Timer.text == "", "no live timer out of combat (the server session spans the login)")
+    wow.meter.duration = 83
+    wow.combat = true
+    SG.Window:Refresh()
     assert(f.Timer.text == "[1:23] ", f.Timer.text)
+    wow.combat = false
     assert(f.Mode.TypeName.text == "Damage Done")
     _G.DAMAGE_METER_TYPE_DAMAGE_DONE = "Schaden"
     SG.Window:Refresh()
@@ -167,7 +176,7 @@ tests["mode and session menus"] = function()
     assert(sessions.items[1].text:find("Boss %[1:05%]") and sessions.items[1].text:find("kill"))
     sessions.items[1].pick()
     assert(SG.Window.view == SG.History:Latest())
-    assert(f.Session.text == "#1", "small button shows the fight number")
+    assert(f.Session.SessionName.text == "#1", "small button shows the fight number")
     sessions = wow.menu(f.Session)
     sessions.items[4].pick()
     assert(SG.Window.view == "Overall")
@@ -287,6 +296,27 @@ tests["a boss without an end does not block saving"] = function()
     sampleFight(3)
     wow.fire("PLAYER_REGEN_ENABLED")
     assert(#SG.History:Fights() == 1)
+end
+
+tests["header menus are Stormglass lists, not Blizzard menus"] = function()
+    local SG = boot()
+    local f = meter(SG)
+    for _, b in ipairs({ f.Mode, f.Session, f.Settings, SG.Threat.frame.Settings }) do
+        assert(b.kind == "Button", "plain button, got " .. tostring(b.kind))
+        assert(b.menuGen, "has a Stormglass menu")
+    end
+    f.Mode.scripts.OnClick(f.Mode)
+    assert(_G.StormglassChoiceList and _G.StormglassChoiceList.shown, "list opens")
+    assert(SG.Choice.owner == f.Mode)
+end
+
+tests["blocked actions are reported"] = function()
+    local SG = boot()
+    wow.fire("ADDON_ACTION_FORBIDDEN", "Stormglass", "SomeProtectedThing()")
+    assert(wow.output[#wow.output]:find("SomeProtectedThing"))
+    assert(SG.db.blocked[1].func == "SomeProtectedThing()")
+    wow.fire("ADDON_ACTION_BLOCKED", "OtherAddon", "x()")
+    assert(#SG.db.blocked == 1, "other add-ons ignored")
 end
 
 tests["history keeps only the newest fights"] = function()

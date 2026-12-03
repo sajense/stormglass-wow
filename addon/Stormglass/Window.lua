@@ -151,10 +151,19 @@ function W:BuildHeader()
     local f = self.frame
     local Src = SG.Source
 
-    local session = CreateFrame("DropdownButton", nil, f, "WowStyle2DropdownTemplate")
+    -- Session: the small "C"/"O" button, drawn like WowStyle2DropdownTemplate.
+    local session = CreateFrame("Button", nil, f)
     session:SetSize(32, 18)
     session:SetPoint("RIGHT", f.Settings, "LEFT", -2, 3)
-    session:SetupMenu(function(_, root)
+    session.Background = session:CreateTexture(nil, "BACKGROUND")
+    session.Background:SetAtlas("common-dropdown-c-button", true)
+    session.Background:SetPoint("TOPLEFT", -7, 7)
+    session.Background:SetPoint("BOTTOMRIGHT", 7, -7)
+    session.SessionName = session:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
+    session.SessionName:SetAllPoints()
+    session:SetScript("OnEnter", function() session.Background:SetAtlas("common-dropdown-c-button-hover-1", true) end)
+    session:SetScript("OnLeave", function() session.Background:SetAtlas("common-dropdown-c-button", true) end)
+    K.Menu(session, function(_, root)
         local function isSel(v) return W.view == v end
         local function set(v) W:SetView(v) end
         local fights = SG.History:Fights()
@@ -164,27 +173,35 @@ function W:BuildHeader()
         if #fights > 0 then root:CreateDivider() end
         root:CreateRadio(Src.String("DAMAGE_METER_CURRENT_SESSION", "Current Fight"), isSel, set, "Current")
         root:CreateRadio(Src.String("DAMAGE_METER_OVERALL_SESSION", "Overall"), isSel, set, "Overall")
-    end)
+    end, f.Header)
     f.Session = session
 
-    local mode = CreateFrame("DropdownButton", nil, f, "WowStyle1ArrowDropdownTemplate")
+    -- Mode: arrow + name, drawn like WowStyle1ArrowDropdownTemplate
+    -- (shadowless). The whole arrow-and-name strip opens the menu.
+    local mode = K.StateButton(f, 25, 25, {
+        normal = "common-dropdown-a-button-shadowless", hover = "common-dropdown-a-button-hover-shadowless",
+        pressed = "common-dropdown-a-button-pressed-shadowless", open = "common-dropdown-a-button-open-shadowless" })
     mode:SetPoint("TOPLEFT", f.Timer, "TOPRIGHT", 0, 6)
+    mode:SetPoint("RIGHT", session, "LEFT", -5, 0)
+    mode.Icon:ClearAllPoints()
+    mode.Icon:SetPoint("LEFT", 0, -2)
+    mode.Arrow = mode.Icon
     mode.TypeName = mode:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
     mode.TypeName:SetJustifyH("LEFT")
     mode.TypeName:SetWordWrap(false)
-    mode.TypeName:SetPoint("LEFT", mode.Arrow or mode, "RIGHT", 0, 3)
-    mode.TypeName:SetPoint("RIGHT", session, "LEFT", -5, 0)
-    mode:SetupMenu(function(_, root)
+    mode.TypeName:SetPoint("LEFT", mode.Arrow, "RIGHT", 0, 3)
+    mode.TypeName:SetPoint("RIGHT", mode, "RIGHT", 0, 3)
+    K.Menu(mode, function(_, root)
         local function isSel(key) return cfg().mode == key end
         local function set(key) W:SetMode(key) end
         for _, cat in ipairs(Src.categories) do
             local sub = root:CreateButton(Src.CategoryLabel(cat))
             for _, key in ipairs(cat.modes) do sub:CreateRadio(Src.ModeLabel(key), isSel, set, key) end
         end
-    end)
+    end, f.Header)
     f.Mode = mode
 
-    f.Settings:SetupMenu(function(_, root)
+    K.Menu(f.Settings, function(_, root)
         root:CreateButton(SG.Source.String("SETTINGS", "Settings"), function() SG.Options:Open() end)
         if cfg().locked then
             root:CreateButton(SG.Source.String("DAMAGE_METER_UNLOCK_WINDOW", "Unlock Window"),
@@ -200,7 +217,7 @@ function W:BuildHeader()
         root:CreateButton("Forget saved fights", function() SG.History:Clear() end)
         root:CreateButton(SG.Source.String("DAMAGE_METER_HIDE_WINDOW", "Hide Window"),
             function() W:SetShown(false) SG.Options.Refresh() end)
-    end)
+    end, f.Header)
 end
 
 -- Window ---------------------------------------------------------------------
@@ -298,9 +315,12 @@ function W:ShowFight(index)
     self:SetShown(true)
 end
 
+-- Like Blizzard's meter: saved fights always show their length; live
+-- views only show a running timer in combat (out of combat the server's
+-- session can span the whole time since login).
 local function timerSeconds(view)
     if type(view) == "table" then return view.duration end
-    if not C_DamageMeter then return nil end
+    if not C_DamageMeter or not InCombatLockdown() then return nil end
     local st = Enum.DamageMeterSessionType and Enum.DamageMeterSessionType[view]
     return st and S.Try(C_DamageMeter.GetSessionDurationSeconds, st)
 end
@@ -313,8 +333,7 @@ function W:Refresh()
     local modeKey = cfg().mode
     f.Timer:SetText(K.Timer(timerSeconds(self.view)))
     f.Mode.TypeName:SetText(SG.Source.ModeLabel(modeKey))
-    -- The template's own text, fixed to our label (not the selected item).
-    f.Session:OverrideText(viewName(self.view))
+    f.Session.SessionName:SetText(viewName(self.view))
     local empty
     if modeKey == "AvoidableDamageTaken" then
         empty = SG.Source.String("DAMAGE_METER_AVOIDABLE_DAMAGE_NOT_ACTIVE", "No avoidable damage taken.")

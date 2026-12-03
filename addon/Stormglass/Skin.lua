@@ -68,20 +68,46 @@ local function minimizeButton(f)
     return b
 end
 
+-- Header buttons are plain Buttons whose menus are SG.Choice lists, not
+-- Blizzard DropdownButtons: Blizzard's menus get Stormglass blocked in
+-- Forever's gamepad mode (see Choice.lua).
+
+-- An icon button that swaps atlases for normal / hover / pressed / open,
+-- like Blizzard's ButtonStateBehavior.
+local function stateButton(parent, w, h, art)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    b.Icon = b:CreateTexture(nil, "ARTWORK")
+    b.Icon:SetPoint("CENTER")
+    local over, down = false, false
+    function b.Paint()
+        local state = art.normal
+        if down then state = art.pressed
+        elseif over then state = art.hover
+        elseif b.IsMenuOpen and b.IsMenuOpen() then state = art.open or art.normal end
+        b.Icon:SetAtlas(state, true)
+    end
+    b:SetScript("OnEnter", function() over = true b.Paint() end)
+    b:SetScript("OnLeave", function() over, down = false, false b.Paint() end)
+    b:SetScript("OnMouseDown", function() down = true b.Paint() end)
+    b:SetScript("OnMouseUp", function() down = false b.Paint() end)
+    b.Paint()
+    return b
+end
+K.StateButton = stateButton
+
 -- The cog that opens a settings menu, drawn like Blizzard's meter cog.
 local function settingsButton(f, anchor)
-    local b = CreateFrame("DropdownButton", nil, f)
-    b:SetSize(27, 27)
+    local b = stateButton(f, 27, 27, { normal = K.ART.settings, hover = K.ART.settingsHover,
+        pressed = K.ART.settingsPressed, open = K.ART.settingsOpen })
     b:SetPoint("RIGHT", anchor, "LEFT", -2, -2)
-    b.Icon = b:CreateTexture(nil, "ARTWORK")
-    b.Icon:SetAllPoints()
-    local function paint(state) b.Icon:SetAtlas(state, true) end
-    paint(K.ART.settings)
-    b:SetScript("OnEnter", function() paint(K.ART.settingsHover) end)
-    b:SetScript("OnLeave", function() paint(b:IsMenuOpen() and K.ART.settingsOpen or K.ART.settings) end)
-    b:SetScript("OnMouseDown", function() paint(K.ART.settingsPressed) end)
-    b:SetScript("OnMouseUp", function() paint(K.ART.settingsHover) end)
     return b
+end
+
+-- Give a header button a menu. generator(owner, root) as for Blizzard's
+-- SetupMenu.
+function K.Menu(button, generator, anchor)
+    SG.Choice.Attach(button, generator, anchor)
 end
 
 -- A meter-style window: header bar with timer, title area, cog and
