@@ -1,7 +1,11 @@
 name: Release
 
-# Publish a GitHub release with a tag like v0.2.0 and this attaches
-# Stormglass.zip, the WoW add-on with the version stamped into its TOC.
+# Publish a GitHub release with a tag like v0.2.0 and this:
+#   * attaches Stormglass.zip (the add-on, version stamped into its TOC)
+#     and stormglass-decky.zip (the Decky plugin that installs and updates
+#     it on a Steam Deck) to the GitHub release
+#   * uploads the same add-on to CurseForge for WoW Forever, when the
+#     CF_API_KEY secret and CF_PROJECT_ID variable are set
 
 on:
   release:
@@ -36,5 +40,65 @@ jobs:
           sed -i "s/^## Version:.*/## Version: ${VERSION}/" out/Stormglass/Stormglass.toc
           (cd out && zip -r Stormglass.zip Stormglass)
 
+      # ---- Decky plugin --------------------------------------------------
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: decky/pnpm-lock.yaml
+      - name: Build Decky plugin
+        working-directory: decky
+        run: |
+          pnpm install --frozen-lockfile
+          npm pkg set version="${VERSION}"
+          pnpm build
+      - name: Package Decky plugin
+        run: |
+          P=out/decky/stormglass
+          mkdir -p "$P"
+          cp -r decky/dist decky/py_modules decky/main.py decky/plugin.json \
+                decky/package.json decky/LICENSE "$P"/
+          cp README.md "$P"/
+          find "$P" -name __pycache__ -prune -exec rm -rf {} +
+          (cd out/decky && zip -r ../stormglass-decky.zip stormglass)
+
       - name: Attach to release
-        run: gh release upload "$TAG" out/Stormglass.zip --clobber
+        run: gh release upload "$TAG" out/Stormglass.zip out/stormglass-decky.zip --clobber
+
+  curseforge:
+    name: Upload to CurseForge
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID }}
+    steps:
+      - name: Check CurseForge settings
+        id: cf
+        run: |
+          if [ -z "$CF_API_KEY" ] || [ -z "$CF_PROJECT_ID" ]; then
+            echo "::warning::CurseForge upload skipped: set the CF_API_KEY secret and CF_PROJECT_ID variable"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ready == 'true'
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0   # the packager reads the version from the tag
+
+      # Pinned: older v2 tags treat Interface 16001 as retail, so the file
+      # would be filed under the wrong game. v2.7.0 files it under Forever.
+      # No GitHub token is passed, so the packager leaves the GitHub release
+      # to the job above.
+      - uses: BigWigsMods/packager@v2.7.0
+        if: steps.cf.outputs.ready == 'true'
+        with:
+          args: -p ${{ vars.CF_PROJECT_ID }}
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_KEY }}

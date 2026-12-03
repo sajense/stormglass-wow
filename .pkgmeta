@@ -1,0 +1,13 @@
+# BigWigs packager settings, used by the Release workflow to upload to
+# CurseForge. The add-on lives in addon/Stormglass; it becomes the zip root.
+package-as: Stormglass
+
+move-folders:
+  Stormglass/addon/Stormglass: Stormglass
+
+ignore:
+  - addon/tests
+  - decky
+  - tools
+  - docs
+  - README.md

@@ -45,3 +45,39 @@ jobs:
           python3 tools/check_api.py wus/Interface/AddOns/Blizzard_APIDocumentationGenerated \
             --ui-dir wus/Interface/AddOns --flavor ${{ matrix.flavor }} \
             --client-version "$(git -C wus log -1 --format=%s)"
+
+  decky-backend:
+    name: Decky plugin backend (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pytest
+      - name: Tests
+        working-directory: decky
+        run: python -m pytest -v tests
+
+  decky-frontend:
+    name: Decky plugin frontend (build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: decky/pnpm-lock.yaml
+      - name: Install
+        working-directory: decky
+        run: pnpm install --frozen-lockfile
+      - name: Type-check
+        working-directory: decky
+        run: pnpm exec tsc --noEmit
+      - name: Build
+        working-directory: decky
+        run: pnpm build
