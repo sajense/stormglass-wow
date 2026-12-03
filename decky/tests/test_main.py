@@ -123,3 +123,8 @@ def test_toggle_addon_from_decky(tmp_path, plugin):
     assert run(p.get_status(False))["targets"][0]["addonState"] == "disabled"
     assert run(p.set_addon_enabled(True))["ok"]
     assert run(p.get_status(False))["targets"][0]["addonState"] == "enabled"
+
+
+def test_old_panels_still_get_an_addons_list(tmp_path, plugin):
+    p, _ = plugin
+    assert run(p.get_status(False))["addons"] == []
