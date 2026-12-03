@@ -270,6 +270,7 @@ end
 -- The bar's icon: a texture (spec or spell icon, may be secret), else the
 -- class icon, else none. Same order as Blizzard's meter.
 local function setIcon(b, row)
+    if row.keepIcon then return end
     local icon = row.icon
     if S.IsSecret(icon) or (icon and icon ~= 0) then
         b.Icon:SetTexture(icon)

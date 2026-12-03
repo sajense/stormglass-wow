@@ -198,6 +198,7 @@ function M.install(env)
         end,
         GetSpellTexture = function(id) return M.isSecret(id) and M.secret(1000) or 1000 + id end,
     }
+    env.SetPortraitTexture = function(tex, unit) tex.portrait = unit tex.texture = "portrait:" .. unit end
     env.GetClassAtlas = function(class) return "classicon-" .. class:lower() end
     env.UnitGUID = function(u) return u == "player" and "Player-1" or nil end
     env.AbbreviateLargeNumbers = function(v)
