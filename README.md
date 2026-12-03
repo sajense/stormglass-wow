@@ -44,7 +44,14 @@ ends, which is when history and the scorecard are built.
 
 ## Install
 
-Copy the `addon/Stormglass` folder into WoW's AddOns folder (Forever shares
+- **CurseForge:** search for Stormglass in the CurseForge app (WoW Forever).
+- **Steam Deck:** open DeckHand in the Decky menu → **More add-ons** →
+  **Install Stormglass**. It updates along with DeckHand.
+- **Manually:** download `Stormglass.zip` from the
+  [latest release](https://github.com/sajense/stormglass-wow/releases/latest)
+  and unzip it into WoW's AddOns folder (below).
+
+Or copy the `addon/Stormglass` folder into WoW's AddOns folder (Forever shares
 the retail one):
 
 - **Windows:** `C:\Program Files (x86)\World of Warcraft\_retail_\Interface\AddOns\`
@@ -81,8 +88,18 @@ plan. Next up:
 
 ## Releasing
 
-Create a GitHub release with a tag like `v0.2.0`. The Release workflow
-stamps that version into the TOC and attaches `Stormglass.zip`.
+Create a GitHub release with a tag like `v0.2.0`. The Release workflow:
+
+- stamps that version into the TOC and attaches `Stormglass.zip` to the
+  release (what DeckHand's Decky plugin installs)
+- uploads the add-on to CurseForge for WoW Forever, using the
+  [BigWigs packager](https://github.com/BigWigsMods/packager) (`.pkgmeta`)
+
+CurseForge setup, once: in the repo's **Settings → Secrets and variables →
+Actions**, add the secret `CF_API_KEY` (a token from
+<https://authors.curseforge.com/#/settings/api-tokens>) and the variable
+`CF_PROJECT_ID` (the project ID from the CurseForge project page). Without
+them the upload is skipped with a warning; the GitHub release still works.
 
 ## Development
 

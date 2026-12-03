@@ -2,7 +2,7 @@
 ## Title: Stormglass
 ## Notes: Damage, healing and threat meter for WoW Forever, with fight history and insights.
 ## Author: sajense
-## Version: 0.1.0
+## Version: @project-version@
 ## SavedVariables: StormglassDB
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_02
 
