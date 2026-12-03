@@ -1,0 +1,222 @@
+-- Stormglass: threat on your target, for you and your group, in a window
+-- that looks like the meter.
+--
+-- UnitDetailedThreatSituation works per (unit, mob) pair; there is no full
+-- threat list. Against some enemies (bosses especially) the values are
+-- secret in combat: bars still fill (StatusBar takes secrets) but we can't
+-- sort, colour by status or warn, so the group keeps a fixed order.
+-- In instances unit names, roles and UnitIsUnit may be secret too, so
+-- none of those are compared directly.
+
+local _, SG = ...
+local S = SG.Secret
+local K = SG.Skin
+local T = {}
+SG:RegisterModule("Threat", T)
+
+-- status 0-3: none, higher than tank, about to pull, tanking
+local STATUS_COLORS = {
+    [0] = { 0.45, 0.75, 0.45 }, [1] = { 1, 0.85, 0.3 }, [2] = { 1, 0.55, 0.15 }, [3] = { 0.95, 0.25, 0.2 },
+}
+
+T.warned = false
+
+local function cfg() return SG.db.threat end
+
+-- Plain role, or nil when unknown or secret.
+local function role(unit)
+    local r = UnitGroupRolesAssigned(unit)
+    if S.IsSecret(r) then return nil end
+    return r
+end
+
+-- Group units to ask about. In a raid the raid tokens already include you.
+function T:Units()
+    local units = {}
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do units[#units + 1] = "raid" .. i end
+    else
+        units[1] = "player"
+        if IsInGroup() then
+            for i = 1, GetNumSubgroupMembers() do units[#units + 1] = "party" .. i end
+        end
+    end
+    if UnitExists("pet") then units[#units + 1] = "pet" end
+    -- Fixed order for when values are secret: tanks first, then you.
+    local function weight(u)
+        if role(u) == "TANK" then return 0 end
+        if u == "player" then return 1 end
+        return 2
+    end
+    local order = {}
+    for i, u in ipairs(units) do order[u] = i end
+    table.sort(units, function(a, b)
+        local wa, wb = weight(a), weight(b)
+        if wa ~= wb then return wa < wb end
+        return order[a] < order[b]
+    end)
+    return units
+end
+
+-- One row per unit on the mob's threat table.
+function T:Rows(mob)
+    mob = mob or "target"
+    local rows, plain = {}, true
+    for _, unit in ipairs(self:Units()) do
+        local isTanking, status, scaled, raw = UnitDetailedThreatSituation(unit, mob)
+        if S.Present(status) then
+            local row = { unit = unit, name = UnitName(unit), isTanking = isTanking, status = status,
+                          scaled = scaled, raw = raw, amount = scaled, max = 100 }
+            row.plain = S.AllPlain(isTanking, status, scaled)
+            plain = plain and row.plain
+            local _, class = UnitClass(unit)
+            if not S.IsSecret(class) then row.class = class end
+            rows[#rows + 1] = row
+        end
+    end
+    if plain then
+        table.sort(rows, function(a, b)
+            if a.isTanking ~= b.isTanking then return a.isTanking end
+            return (a.scaled or 0) > (b.scaled or 0)
+        end)
+    end
+    for _, r in ipairs(rows) do
+        if r.plain then r.text = string.format("%.0f%%", r.scaled or 0) else r.text = S.Abbrev(r.scaled) end
+    end
+    return rows, plain
+end
+
+function T:Create()
+    if self.frame then return end
+    local f = K.Window("StormglassThreat", cfg(), { minHeight = K.HEADER_HEIGHT + K.BAR_HEIGHT + 8 })
+    self.frame = f
+    f.Title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
+    f.Title:SetJustifyH("LEFT")
+    f.Title:SetWordWrap(false)
+    f.Title:SetPoint("LEFT", f.Timer, "RIGHT", 0, 0)
+    f.Title:SetPoint("RIGHT", f.Settings, "LEFT", -4, 0)
+    f.Settings:SetupMenu(function(_, root)
+        root:CreateButton(SG.Source.String("SETTINGS", "Settings"), function() SG.Options:Open() end)
+        root:CreateCheckbox("Warning sound", function() return cfg().sound end,
+            function() cfg().sound = not cfg().sound SG.Options.Refresh() end)
+        root:CreateButton("Hide threat", function()
+            cfg().enabled = false
+            T:Refresh()
+            SG.Options.Refresh()
+        end)
+    end)
+    -- Bars recolour by threat status rather than class.
+    function f.OnBarCreated(_, b) b.threat = true end
+    f:SetScript("OnUpdate", function()
+        if T.dirty then T.dirty = false T:Refresh() end
+    end)
+    f:Hide()
+end
+
+function T:ApplySettings()
+    if not self.frame then return end
+    K.ApplyPosition(self.frame, cfg())
+    self.frame.Body.Background:SetAlpha(SG.db.window.backgroundAlpha)
+    self:Refresh()
+end
+
+-- Warn once each time you climb past the threshold without tanking. Asks
+-- about "player" directly, so it works in a raid too.
+function T:CheckWarning()
+    local c = cfg()
+    local isTanking, _, scaled = UnitDetailedThreatSituation("player", "target")
+    if not S.AllPlain(isTanking, scaled) or scaled == nil or isTanking or role("player") == "TANK" then
+        self.warned = false
+        return false
+    end
+    local high = scaled >= c.warnAt
+    if high and not self.warned then
+        self.warned = true
+        if c.sound and SOUNDKIT then PlaySound(SOUNDKIT.RAID_WARNING) end
+        return true
+    elseif not high then
+        self.warned = false
+    end
+    return high
+end
+
+function T:IsActive()
+    return cfg().enabled and UnitExists("target") and UnitCanAttack("player", "target")
+        and UnitAffectingCombat("target")
+end
+
+local SAMPLE = {
+    { "Tank", "WARRIOR", 3, 100 }, { "You", "MAGE", 2, 92 }, { "Rogue", "ROGUE", 1, 74 },
+    { "Hunter", "HUNTER", 0, 51 }, { "Priest", "PRIEST", 0, 20 },
+}
+function T.SampleRows()
+    local rows = {}
+    for i, s in ipairs(SAMPLE) do
+        rows[i] = { name = s[1], class = s[2], status = s[3], scaled = s[4], amount = s[4], max = 100,
+                    plain = true, text = s[4] .. "%" }
+    end
+    return rows
+end
+
+-- Edit Mode: show the window with sample bars while threat is turned on.
+function T:SetPreview(on)
+    self.preview = on
+    self:Refresh()
+end
+
+function T:Refresh()
+    local f = self.frame
+    if not f then return end
+    if self.preview then
+        if not cfg().enabled then f:Hide() return end
+        f:Show()
+        f.Timer:SetText("")
+        f.Title:SetText(SG.Source.String("TARGET", "Target"))
+        self:Draw(self.SampleRows())
+        return
+    end
+    if not self:IsActive() then
+        f:Hide()
+        self.warned = false
+        return
+    end
+    local rows = self:Rows("target")
+    if #rows == 0 then f:Hide() return end
+    f:Show()
+    local high = self:CheckWarning()
+    f.Timer:SetText(high and "|cffff4040!|r " or "")
+    f.Title:SetText(S.Or(UnitName("target"), ""))
+    self:Draw(rows)
+end
+
+function T:Draw(rows)
+    local f = self.frame
+    K.Fill(f, rows)
+    for _, b in ipairs(f.bars) do
+        local r = b.row
+        if r then
+            local c = r.plain and STATUS_COLORS[r.status] or K.DEFAULT_COLOR
+            b.StatusBar.Fill:SetVertexColor(c[1], c[2], c[3])
+            -- Ranks only mean something when sorted.
+            b.Name:SetText(S.Or(r.name, r.unit))
+        end
+    end
+end
+
+function T:OnLogin()
+    self:Create()
+    -- Throttled to once a frame while shown; straight through while hidden
+    -- (a hidden frame gets no OnUpdate).
+    local function mark()
+        if T.frame:IsShown() then T.dirty = true else T:Refresh() end
+    end
+    SG:On("UNIT_THREAT_LIST_UPDATE", mark)
+    SG:On("UNIT_THREAT_SITUATION_UPDATE", mark)
+    SG:On("GROUP_ROSTER_UPDATE", mark)
+    -- The frame is hidden (no OnUpdate) until something shows it.
+    local function now() T:Refresh() end
+    SG:On("PLAYER_TARGET_CHANGED", now)
+    SG:On("UNIT_FLAGS", function(_, unit) if unit == "target" then now() end end)
+    SG:On("PLAYER_REGEN_DISABLED", now)
+    SG:On("PLAYER_REGEN_ENABLED", now)
+end
