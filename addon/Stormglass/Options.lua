@@ -71,6 +71,12 @@ function O:Build()
         end,
         function(v) return string.format("%d%%", v) end)
 
+    checkbox("WINDOW_THREATBAR", "Threat bar in meter", true,
+        function() return w.threatBar end,
+        function(v) w.threatBar = v; SG.Window:Refresh() end,
+        "Your threat on your target along the bottom of the meter, coloured by "
+        .. "danger. Click it for the whole group's threat.")
+
     -- Resetting
     checkbox("RESET_INSTANCE", "Reset on new instance", false,
         function() return SG.Reset:InstanceReset() end,

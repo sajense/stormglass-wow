@@ -129,8 +129,8 @@ tests["your bar is pinned when you are below the fold"] = function()
     wow.combat = true
     SG.Window:Refresh()
     local cap = SG.Skin.BarCapacity(meter(SG))
-    assert(cap == 5, "200px window holds 5 bars, got " .. cap)
-    assert(text(bar(SG, 5).Name) == "9. Me", text(bar(SG, 5).Name))
+    assert(cap == 4, "200px window holds 4 bars above the threat bar, got " .. cap)
+    assert(text(bar(SG, 4).Name) == "9. Me", text(bar(SG, 4).Name))
 end
 
 tests["resizing changes how many bars show"] = function()
@@ -138,9 +138,9 @@ tests["resizing changes how many bars show"] = function()
     local rows = {}
     for i = 1, 9 do rows[i] = { name = "P" .. i, amount = 100 - i } end
     wow.setLive("Current", "DamageDone", rows, false)
-    meter(SG):SetHeight(300)
+    meter(SG):SetHeight(330)
     SG.Window:Refresh()
-    assert(bar(SG, 9).shown, "300px fits 9 bars")
+    assert(bar(SG, 9).shown, "330px fits 9 bars and the threat bar")
 end
 
 tests["header shows mode, view and timer"] = function()
@@ -152,7 +152,7 @@ tests["header shows mode, view and timer"] = function()
     wow.meter.duration = 83
     wow.combat = true
     SG.Window:Refresh()
-    assert(f.Timer.text == "[1:23] ", f.Timer.text)
+    assert(f.Timer.text == "[01:23] ", f.Timer.text)
     wow.combat = false
     assert(f.Mode.TypeName.text == "Damage Done")
     _G.DAMAGE_METER_TYPE_DAMAGE_DONE = "Schaden"
@@ -173,7 +173,7 @@ tests["mode and session menus"] = function()
 
     SG.History:Add({ label = "Boss", duration = 65, success = true, modes = {} })
     local sessions = wow.menu(f.Session)
-    assert(sessions.items[1].text:find("Boss %[1:05%]") and sessions.items[1].text:find("kill"))
+    assert(sessions.items[1].text:find("Boss %[01:05%]") and sessions.items[1].text:find("kill"))
     sessions.items[1].pick()
     assert(SG.Window.view == SG.History:Latest())
     assert(f.Session.SessionName.text == "#1", "small button shows the fight number")
@@ -349,7 +349,7 @@ tests["clicking a bar opens its breakdown"] = function()
     bar(SG, 1).scripts.OnClick(bar(SG, 1))
     local bd = _G.StormglassBreakdown
     assert(bd.shown, "breakdown open")
-    assert(bd.Title.text == "Bob")
+    assert(bd.Body.Empty.text == "", "no header: like Blizzard's source window")
     local b1 = SG.Breakdown.frame.bars[1]
     assert(text(b1.Name) == "Spell 7" and b1.Icon.texture == 1007)
     assert(text(b1.Value) == "200 (20) 67%", text(b1.Value))
@@ -411,6 +411,75 @@ tests["session button is narrow for one letter"] = function()
     assert(meter(SG).Session.width == 32)
 end
 
+tests["threat bar in the meter"] = function()
+    local SG = boot()
+    local tb = meter(SG).ThreatBar
+    assert(tb.shown and text(tb.Value) == "No enemy targeted", text(tb.Value))
+    wow.units.target = { exists = true, hostile = true, combat = false, name = "Boar" }
+    SG.Window:UpdateThreatBar()
+    assert(text(tb.Name) == "Boar" and text(tb.Value) == "Not in combat")
+    wow.units.target.combat = true
+    wow.threat.player = { false, 1, 72, 72, 100 }
+    wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    assert(text(tb.Value) == "72%" and tb.StatusBar.value == 72)
+    wow.threat.player = { true, 3, 100, 100, 100 }
+    wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    assert(text(tb.Value) == "Tanking")
+    tb.scripts.OnClick(tb)
+    assert(SG.db.window.mode == "Threat", "click: group threat view")
+    tb.scripts.OnClick(tb)
+    assert(SG.db.window.mode == "DamageDone", "click again: back")
+    SG.db.window.threatBar = false
+    SG.Window:Refresh()
+    assert(not tb.shown and SG.Skin.BarCapacity(meter(SG)) == 5, "off: room for one more bar")
+end
+
+tests["hidden threat values still fill the threat bar"] = function()
+    local SG = boot()
+    wow.units.target = { exists = true, hostile = true, combat = true, name = "Boss" }
+    wow.threat.player = { wow.secret(false), wow.secret(1), wow.secret(80), wow.secret(80), wow.secret(1) }
+    wow.secretNames = true
+    SG.Window:UpdateThreatBar()
+    local tb = meter(SG).ThreatBar
+    assert(wow.isSecret(tb.StatusBar.value) and wow.isSecret(tb.Value.text))
+end
+
+tests["pull warning works with the threat window off"] = function()
+    local SG = boot()
+    assert(not SG.db.threat.enabled, "window off by default")
+    wow.units.target = { exists = true, hostile = true, combat = true }
+    wow.threat.player = { false, 1, 95, 95, 100 }
+    wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    assert(#wow.sounds == 1 and not threatFrame().shown)
+end
+
+tests["old saves move threat into the meter once"] = function()
+    local SG = boot({ threat = { enabled = true } })
+    assert(SG.db.threat.enabled == false and SG.db.threat.inMeter)
+    SG.db.threat.enabled = true
+    SG = boot(_G.StormglassDB)
+    assert(SG.db.threat.enabled == true, "turning it back on sticks")
+end
+
+tests["bars redraw on meter events, not on a timer"] = function()
+    local SG = boot()
+    wow.combat = true
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 415 } }, false)
+    SG.Window:Refresh()
+    local before = text(bar(SG, 1).Value)
+    -- the server's per-second falls between hits
+    wow.setLive("Current", "DamageDone", { { name = "Me", amount = 200 } }, false)
+    wow.tick(meter(SG), 0.6)
+    assert(text(bar(SG, 1).Value) == before, "no redraw without a meter event")
+    wow.fire("DAMAGE_METER_CURRENT_SESSION_UPDATED")
+    wow.tick(meter(SG), 0.2)
+    assert(text(bar(SG, 1).Value) ~= before, "redraws on the event")
+end
+
+tests["timer looks like Blizzard's"] = function()
+    assert(Stormglass.Skin.Timer(22) == "[00:22] " and Stormglass.Skin.Timer(3725) == "[1:02:05] ")
+end
+
 tests["history keeps only the newest fights"] = function()
     local SG = boot()
     SG.db.history.keep = 5
@@ -431,6 +500,7 @@ tests["saved fight view derives DPS from duration"] = function()
 end
 
 local function threatSetup(secret)
+    Stormglass.db.threat.enabled = true
     wow.units.target = { exists = true, hostile = true, combat = true, name = "Ogre" }
     wow.group.members = { { unit = "party1" } }
     wow.units.party1 = { exists = true, name = "Tank", role = "TANK", class = "WARRIOR" }
@@ -546,6 +616,7 @@ end
 
 tests["edit mode shows both windows with sample bars"] = function()
     local SG = boot()
+    SG.db.threat.enabled = true
     assert(not threatFrame().shown, "no target: threat hidden")
     wow.callback("EditMode.Enter")
     assert(SG.editMode)

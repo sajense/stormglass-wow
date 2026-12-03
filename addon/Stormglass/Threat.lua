@@ -15,11 +15,13 @@ local T = {}
 SG:RegisterModule("Threat", T)
 
 -- status 0-3: none, higher than tank, about to pull, tanking
-local STATUS_COLORS = {
+local STATUS_COLORS
+STATUS_COLORS = {
     [0] = { 0.45, 0.75, 0.45 }, [1] = { 1, 0.85, 0.3 }, [2] = { 1, 0.55, 0.15 }, [3] = { 0.95, 0.25, 0.2 },
 }
 
 T.warned = false
+T.STATUS_COLORS = STATUS_COLORS
 
 local function cfg() return SG.db.threat end
 
@@ -96,6 +98,19 @@ function T:MeterRows()
     return rows
 end
 
+-- Your threat on your target, for the meter's threat bar.
+function T:Summary()
+    if not UnitExists("target") or not UnitCanAttack("player", "target") then
+        return { reason = "No enemy targeted" }
+    end
+    local target = UnitName("target")
+    if not UnitAffectingCombat("target") then return { reason = "Not in combat", target = target } end
+    local isTanking, status, scaled = UnitDetailedThreatSituation("player", "target")
+    if not S.Present(status) then return { reason = "Not on its threat list", target = target } end
+    return { active = true, target = target, isTanking = isTanking, status = status, scaled = scaled,
+             plain = S.AllPlain(isTanking, status, scaled) }
+end
+
 -- What the game says right now, for /storm threat.
 function T:Explain()
     local lines = {}
@@ -137,7 +152,7 @@ function T:Create()
             T:Refresh()
             SG.Options.Refresh()
         end)
-    end, f.Header)
+    end)
     -- Bars recolour by threat status rather than class.
     function f.OnBarCreated(_, b) b.threat = true end
     f:SetScript("OnUpdate", function()
@@ -173,9 +188,11 @@ function T:CheckWarning()
     return high
 end
 
+-- Fighting an enemy you have targeted. (Whether the separate window is
+-- turned on is checked by the window itself: the meter's Threat view and
+-- threat bar work either way.)
 function T:IsActive()
-    return cfg().enabled and UnitExists("target") and UnitCanAttack("player", "target")
-        and UnitAffectingCombat("target")
+    return UnitExists("target") and UnitCanAttack("player", "target") and UnitAffectingCombat("target")
 end
 
 local SAMPLE = {
@@ -208,15 +225,17 @@ function T:Refresh()
         self:Draw(self.SampleRows())
         return
     end
-    if not self:IsActive() then
+    -- The pull warning works whether or not the window is shown.
+    local active = self:IsActive()
+    local high = false
+    if active then high = self:CheckWarning() else self.warned = false end
+    if not cfg().enabled or not active then
         f:Hide()
-        self.warned = false
         return
     end
     local rows = self:Rows("target")
     if #rows == 0 then f:Hide() return end
     f:Show()
-    local high = self:CheckWarning()
     f.Timer:SetText(high and "|cffff4040!|r " or "")
     f.Title:SetText(S.Or(UnitName("target"), ""))
     self:Draw(rows)
@@ -243,6 +262,7 @@ function T:OnLogin()
     local function mark()
         if T.frame:IsShown() then T.dirty = true else T:Refresh() end
         if SG.db.window.mode == "Threat" then SG.Window.dirty = true end
+        SG.Window:UpdateThreatBar()
     end
     SG:On("UNIT_THREAT_LIST_UPDATE", mark)
     SG:On("UNIT_THREAT_SITUATION_UPDATE", mark)
@@ -251,6 +271,7 @@ function T:OnLogin()
     local function now()
         T:Refresh()
         if SG.db.window.mode == "Threat" then SG.Window.dirty = true end
+        SG.Window:UpdateThreatBar()
     end
     SG:On("PLAYER_TARGET_CHANGED", now)
     SG:On("UNIT_FLAGS", function(_, unit) if unit == "target" then now() end end)

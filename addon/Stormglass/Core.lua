@@ -17,10 +17,11 @@ local DEFAULTS = {
         scale = 1,
         backgroundAlpha = 0.6,
         autoHide = false,      -- hide out of combat when not in a group
+        threatBar = true,      -- your threat on your target, along the bottom
         point = { "RIGHT", "UIParent", "RIGHT", -40, -120 },
     },
     threat = {
-        enabled = true,
+        enabled = false,       -- the separate threat window (the meter has a threat bar)
         locked = false,
         collapsed = false,
         warnAt = 90,           -- percent of the tank's threat
@@ -107,6 +108,11 @@ SG:On("ADDON_LOADED", function(_, name)
     -- 0.1.0 sized the meter by bar count; size is now width x height.
     if StormglassDB.window then
         StormglassDB.window.bars, StormglassDB.window.barHeight = nil, nil
+    end
+    -- 0.1.4: threat moved into the meter; the separate window is optional.
+    if StormglassDB.threat and not StormglassDB.threat.inMeter then
+        StormglassDB.threat.enabled = false
+        StormglassDB.threat.inMeter = true
     end
     copyDefaults(DEFAULTS, StormglassDB)
     SG.db = StormglassDB
