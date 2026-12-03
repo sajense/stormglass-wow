@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  addon:
+    name: Add-on (Lua)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leafo/gh-actions-lua@v11
+        with:
+          luaVersion: "5.1.5"
+      - uses: leafo/gh-actions-luarocks@v5
+      - name: Install luacheck
+        run: luarocks install luacheck
+      - name: Lint
+        run: luacheck addon
+      - name: Headless tests
+        if: always()
+        run: lua addon/tests/run.lua
+
+  api-check:
+    name: API exists in ${{ matrix.flavor }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Branches of github.com/Gethe/wow-ui-source, a mirror of Blizzard's UI code
+        flavor: [forever]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch Blizzard API docs for ${{ matrix.flavor }}
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse -b ${{ matrix.flavor }} \
+            https://github.com/Gethe/wow-ui-source wus
+          cd wus
+          git sparse-checkout set --no-cone \
+            'Interface/AddOns/**/*.lua' 'Interface/AddOns/**/*.xml'
+      - name: Check Stormglass's API use
+        run: |
+          python3 tools/check_api.py wus/Interface/AddOns/Blizzard_APIDocumentationGenerated \
+            --ui-dir wus/Interface/AddOns --flavor ${{ matrix.flavor }} \
+            --client-version "$(git -C wus log -1 --format=%s)"

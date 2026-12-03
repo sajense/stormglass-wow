@@ -1,1 +1,88 @@
-# stormglass-wow
+# Stormglass
+
+Damage, healing and threat meter for World of Warcraft: Forever, built to
+tell you *why* a fight went the way it did, not just who topped the meter.
+
+Stormglass reads Blizzard's own server-side meter (`C_DamageMeter`) and the
+game's threat API. The combat log is closed to add-ons in Forever, so this
+is the same data the built-in meter uses; Stormglass adds what the built-in
+meter is missing.
+
+## Features
+
+- **Meter window.** Damage, DPS, healing, HPS, absorbs, damage taken,
+  avoidable damage, interrupts, dispels, deaths and enemy damage taken.
+  Mouse wheel on the title changes mode; click the title to step through
+  the live fight, overall, and saved fights.
+- **Fight history that survives relogs.** Each fight is saved when combat
+  ends, with the boss, difficulty and kill or wipe. Hover a bar in a saved
+  fight for that player's spell breakdown.
+- **Threat.** Your and your group's threat on your target, tank first, with
+  a warning (flash + sound) when you pass a threshold you choose.
+- **Scorecard.** After a boss: deaths, avoidable damage and what caused it,
+  interrupts, dispels, and your DPS against your last pull on the same boss.
+- **Settings page** under **Options → AddOns → Stormglass**, navigable with
+  a gamepad.
+
+### What the game allows
+
+In combat many numbers are *secret*: add-ons can display them but not
+compare or calculate with them. So in combat the meter keeps the server's
+order and threat bars against some bosses keep a fixed order, show no
+status colour and give no warning. Everything is readable again when combat
+ends, which is when history and the scorecard are built.
+
+## Install
+
+Copy the `addon/Stormglass` folder into WoW's AddOns folder (Forever shares
+the retail one):
+
+- **Windows:** `C:\Program Files (x86)\World of Warcraft\_retail_\Interface\AddOns\`
+- **macOS:** `/Applications/World of Warcraft/_retail_/Interface/AddOns/`
+- **Steam Deck (Proton):** inside the Wine prefix of your Battle.net install,
+  `.../drive_c/Program Files (x86)/World of Warcraft/_retail_/Interface/AddOns/`
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/storm` | Show or hide the meter |
+| `/storm options` | Open the settings page |
+| `/storm report` | Scorecard for the last fight |
+| `/storm fights` | List saved fights |
+| `/storm fight <n>` | Show saved fight *n* in the meter |
+| `/storm lock` / `/storm unlock` | Lock or move the windows |
+| `/storm clear` | Forget saved fights |
+
+`/stormglass` works too.
+
+## Roadmap
+
+See [docs/plan.md](docs/plan.md) for the research behind this and the full
+plan. Next up:
+
+- Scorecard window (today it prints to chat)
+- Death recap with healing and mitigation (`C_DeathRecap`)
+- Per-target breakdown of a spell where the API gives it
+- Nameplate threat borders and a tank view of every mob
+- Window docking and a second window anchored to the first
+- Keybinds and a minimap button
+
+## Releasing
+
+Create a GitHub release with a tag like `v0.2.0`. The Release workflow
+stamps that version into the TOC and attaches `Stormglass.zip`.
+
+## Development
+
+- `addon/Stormglass/` – the add-on
+- `addon/tests/` – headless tests with a mocked WoW API, including secret
+  values (`lua addon/tests/run.lua`, Lua 5.1)
+- `tools/check_api.py` – checks every WoW function, method and event
+  Stormglass uses exists in Blizzard's API docs and UI code for WoW Forever
+  (from the [wow-ui-source](https://github.com/Gethe/wow-ui-source) mirror)
+
+CI runs luacheck, the tests and the API check on every push. The **API
+watch** workflow runs the API check daily against the newest Forever docs
+and opens an issue if a patch breaks something or bumps the interface
+number.

@@ -1,0 +1,67 @@
+name: API watch
+
+# Runs daily against the newest Blizzard API docs, so a game patch that
+# removes or renames something Stormglass uses (or bumps the interface number)
+# is caught even when nobody has pushed code. On failure it opens a GitHub
+# issue, or comments on the existing one, so it shows up in your
+# notifications.
+
+on:
+  schedule:
+    - cron: "17 5 * * *"   # daily, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: API watch (${{ matrix.flavor }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [forever]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch newest Blizzard API docs for ${{ matrix.flavor }}
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse -b ${{ matrix.flavor }} \
+            https://github.com/Gethe/wow-ui-source wus
+          cd wus
+          git sparse-checkout set --no-cone \
+            'Interface/AddOns/**/*.lua' 'Interface/AddOns/**/*.xml'
+          echo "CLIENT=$(git log -1 --format=%s)" >> "$GITHUB_ENV"
+
+      - name: Check Stormglass against ${{ env.CLIENT }}
+        id: check
+        run: |
+          set -o pipefail
+          python3 tools/check_api.py wus/Interface/AddOns/Blizzard_APIDocumentationGenerated \
+            --ui-dir wus/Interface/AddOns --flavor ${{ matrix.flavor }} \
+            --client-version "$CLIENT" | tee report.txt
+
+      - name: Open or update issue
+        if: failure() && steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FLAVOR: ${{ matrix.flavor }}
+        run: |
+          TITLE="API watch: Stormglass needs attention for $FLAVOR"
+          SHA=$(sha256sum report.txt | cut -c1-12)
+          BODY=$(printf '<!-- report:%s -->\nThe daily check against **%s %s** found problems:\n\n```\n%s\n```\n\n[Run log](%s/%s/actions/runs/%s)' \
+            "$SHA" "$FLAVOR" "$CLIENT" "$(cat report.txt)" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number')
+          if [ -n "$NUM" ]; then
+            # Only comment when the report changed, to avoid daily noise.
+            LAST=$(gh issue view "$NUM" --json comments,body --jq '(.comments | last | .body) // .body')
+            case "$LAST" in
+              *"<!-- report:$SHA -->"*) echo "Report unchanged, not commenting" ;;
+              *) gh issue comment "$NUM" --body "$BODY" ;;
+            esac
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi

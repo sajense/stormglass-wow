@@ -1,0 +1,50 @@
+std = "lua51"
+max_line_length = 120
+self = false  -- methods often ignore self
+
+files["addon/Stormglass"] = {
+    globals = {
+        "Stormglass",
+        "StormglassDB",
+        "SLASH_STORMGLASS1",
+        "SLASH_STORMGLASS2",
+        "SlashCmdList",
+    },
+    read_globals = {
+        "AbbreviateNumbers",
+        "C_AddOns",
+        "C_DamageMeter",
+        "C_Spell",
+        "C_Timer",
+        "CreateFrame",
+        "Enum",
+        "GameTooltip",
+        "GetInstanceInfo",
+        "GetServerTime",
+        "GetNumGroupMembers",
+        "GetNumSubgroupMembers",
+        "InCombatLockdown",
+        "IsInGroup",
+        "IsInRaid",
+        "issecretvalue",
+        "MinimalSliderWithSteppersMixin",
+        "PlaySound",
+        "RAID_CLASS_COLORS",
+        "Settings",
+        "SOUNDKIT",
+        "UIParent",
+        "UnitAffectingCombat",
+        "UnitCanAttack",
+        "UnitDetailedThreatSituation",
+        "UnitExists",
+        "UnitGroupRolesAssigned",
+        "UnitIsUnit",
+        "UnitName",
+        "wipe",
+    },
+}
+
+files["addon/tests"] = {
+    globals = { "_G" },
+    read_globals = { "StormglassWindow", "StormglassThreat" },
+}

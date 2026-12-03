@@ -1,0 +1,97 @@
+-- Stormglass: settings page (Options -> AddOns -> Stormglass).
+-- Uses Blizzard's own settings controls, so it also works with gamepad
+-- navigation.
+
+local _, SG = ...
+local O = {}
+SG:RegisterModule("Options", O)
+
+local VAR_PREFIX = "STORMGLASS_"
+local function var(name) return VAR_PREFIX .. name end
+local KEYS = {}
+
+function O.Refresh()
+    if not Settings or not Settings.NotifyUpdate then return end
+    for _, k in ipairs(KEYS) do Settings.NotifyUpdate(var(k)) end
+end
+
+function O:Build()
+    if self.category or not Settings or not Settings.RegisterVerticalLayoutCategory then return end
+    local category = Settings.RegisterVerticalLayoutCategory("Stormglass")
+    self.category = category
+
+    local function checkbox(key, label, default, get, set, tooltip)
+        KEYS[#KEYS + 1] = key
+        local setting = Settings.RegisterProxySetting(category, var(key),
+            Settings.VarType.Boolean, label, default, get, set)
+        Settings.CreateCheckbox(category, setting, tooltip)
+    end
+
+    local function slider(key, label, default, min, max, step, get, set, fmt, tooltip)
+        KEYS[#KEYS + 1] = key
+        local setting = Settings.RegisterProxySetting(category, var(key),
+            Settings.VarType.Number, label, default, get, set)
+        local options = Settings.CreateSliderOptions(min, max, step)
+        options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, fmt)
+        Settings.CreateSlider(category, setting, options, tooltip)
+    end
+
+    local w, t = SG.db.window, SG.db.threat
+
+    -- Meter
+    checkbox("WINDOW_SHOWN", "Show meter", true,
+        function() return w.shown end,
+        function(v) SG.Window:SetShown(v) end,
+        "The damage, healing and more window. Mouse wheel on its title changes "
+        .. "mode; clicking the title steps through live, overall and saved fights.")
+    checkbox("WINDOW_LOCKED", "Lock windows", false,
+        function() return w.locked end,
+        function(v) w.locked = v end,
+        "Stops the meter and threat windows from being dragged.")
+    checkbox("WINDOW_AUTOHIDE", "Hide when solo and out of combat", false,
+        function() return w.autoHide end,
+        function(v) w.autoHide = v; SG.Window:UpdateShown() end)
+    slider("WINDOW_SCALE", "Meter size", 100, 60, 160, 10,
+        function() return math.floor(w.scale * 100 + 0.5) end,
+        function(v) w.scale = v / 100; SG.Window:ApplySettings() end,
+        function(v) return string.format("%d%%", v) end)
+
+    -- Threat
+    checkbox("THREAT_ENABLED", "Show threat", true,
+        function() return t.enabled end,
+        function(v) t.enabled = v; SG.Threat:Refresh() end,
+        "Your and your group's threat on your target. Against some bosses the "
+        .. "game hides exact numbers in combat; the bars still fill.")
+    slider("THREAT_WARN", "Warn at threat", 90, 50, 100, 5,
+        function() return t.warnAt end,
+        function(v) t.warnAt = v end,
+        function(v) return string.format("%d%%", v) end,
+        "Flash and play a sound when you pass this share of the tank's threat. "
+        .. "Off while you are tanking.")
+    checkbox("THREAT_SOUND", "Threat warning sound", true,
+        function() return t.sound end,
+        function(v) t.sound = v end)
+
+    -- Insights and history
+    checkbox("INSIGHTS_BOSS", "Scorecard after boss fights", true,
+        function() return SG.db.insights.showAfterBoss end,
+        function(v) SG.db.insights.showAfterBoss = v end,
+        "Deaths, avoidable damage, interrupts and dispels, and your DPS versus the last pull.")
+    slider("HISTORY_KEEP", "Fights to keep", 30, 5, 100, 5,
+        function() return SG.db.history.keep end,
+        function(v) SG.db.history.keep = v end,
+        nil, "Saved fights survive relogging. Older ones are dropped first.")
+
+    Settings.RegisterAddOnCategory(category)
+end
+
+function O:Open()
+    -- Opening the settings panel from add-on code is restricted in combat.
+    if not self.category or InCombatLockdown() then return false end
+    Settings.OpenToCategory(self.category:GetID())
+    return true
+end
+
+function O:OnLogin()
+    self:Build()
+end
