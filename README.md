@@ -10,15 +10,18 @@ meter is missing.
 
 ## Features
 
-- **Meter window.** Damage, DPS, healing, HPS, absorbs, damage taken,
-  avoidable damage, interrupts, dispels, deaths and enemy damage taken.
-  Mouse wheel on the title changes mode; click the title to step through
-  the live fight, overall, and saved fights.
+- **Meter window that looks like the game's own.** Same header bar, bars,
+  fonts and buttons as Blizzard's damage meter, and its localized mode names.
+  Pick the mode from the arrow by the title (or scroll over the window) and
+  the fight from the button by the cog: current, overall, or any saved
+  fight. Drag the bottom-right corner to resize; the collapse button folds
+  it to its header. Your own bar stays visible even when you're further down.
 - **Fight history that survives relogs.** Each fight is saved when combat
   ends, with the boss, difficulty and kill or wipe. Hover a bar in a saved
   fight for that player's spell breakdown.
-- **Threat.** Your and your group's threat on your target, tank first, with
-  a warning (flash + sound) when you pass a threshold you choose.
+- **Threat.** A matching window with your and your group's threat on your
+  target, tank first, coloured by threat status, with a warning (mark +
+  sound) when you pass a threshold you choose.
 - **Scorecard.** After a boss: deaths, avoidable damage and what caused it,
   interrupts, dispels, and your DPS against your last pull on the same boss.
 - **Settings page** under **Options → AddOns → Stormglass**, navigable with
@@ -51,7 +54,7 @@ the retail one):
 | `/storm report` | Scorecard for the last fight |
 | `/storm fights` | List saved fights |
 | `/storm fight <n>` | Show saved fight *n* in the meter |
-| `/storm lock` / `/storm unlock` | Lock or move the windows |
+| `/storm lock` / `/storm unlock` | Lock or move and resize the windows |
 | `/storm clear` | Forget saved fights |
 
 `/stormglass` works too.
@@ -65,8 +68,9 @@ plan. Next up:
 - Death recap with healing and mitigation (`C_DeathRecap`)
 - Per-target breakdown of a spell where the API gives it
 - Nameplate threat borders and a tank view of every mob
-- Window docking and a second window anchored to the first
+- Second meter window, docked to the first
 - Keybinds and a minimap button
+- Gamepad navigation for the windows (the settings page already works)
 
 ## Releasing
 

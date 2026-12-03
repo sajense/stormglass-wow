@@ -10,27 +10,49 @@ local S = SG.Secret
 local M = {}
 SG:RegisterModule("Source", M)
 
--- Modes shown in the window, in menu order. Keys are Enum.DamageMeterType.
-M.modes = {
-    { key = "DamageDone",           label = "Damage" },
-    { key = "Dps",                  label = "DPS" },
-    { key = "HealingDone",          label = "Healing" },
-    { key = "Hps",                  label = "HPS" },
-    { key = "Absorbs",              label = "Absorbs" },
-    { key = "DamageTaken",          label = "Damage taken" },
-    { key = "AvoidableDamageTaken", label = "Avoidable damage" },
-    { key = "Interrupts",           label = "Interrupts" },
-    { key = "Dispels",              label = "Dispels" },
-    { key = "Deaths",               label = "Deaths" },
-    { key = "EnemyDamageTaken",     label = "Enemy damage taken" },
+-- Modes shown in the window, grouped like Blizzard's meter menu. Labels
+-- use the game's own (localized) strings when present.
+M.categories = {
+    { label = "DAMAGE_METER_CATEGORY_DAMAGE", fallback = "Damage",
+      modes = { "DamageDone", "Dps", "DamageTaken", "AvoidableDamageTaken", "EnemyDamageTaken" } },
+    { label = "DAMAGE_METER_CATEGORY_HEALING", fallback = "Healing", modes = { "HealingDone", "Hps", "Absorbs" } },
+    { label = "DAMAGE_METER_CATEGORY_ACTIONS", fallback = "Actions", modes = { "Interrupts", "Dispels", "Deaths" } },
 }
-M.modeLabel = {}
-for _, m in ipairs(M.modes) do M.modeLabel[m.key] = m.label end
+local FALLBACK = {
+    DamageDone = "Damage Done", Dps = "DPS", HealingDone = "Healing Done", Hps = "HPS", Absorbs = "Absorbs",
+    Interrupts = "Interrupts", Dispels = "Dispels", DamageTaken = "Damage Taken",
+    AvoidableDamageTaken = "Avoidable Damage Taken", Deaths = "Deaths", EnemyDamageTaken = "Enemy Damage Taken",
+}
+local GLOBAL = {
+    DamageDone = "DAMAGE_DONE", Dps = "DPS", HealingDone = "HEALING_DONE", Hps = "HPS", Absorbs = "ABSORBS",
+    Interrupts = "INTERRUPTS", Dispels = "DISPELS", DamageTaken = "DAMAGE_TAKEN",
+    AvoidableDamageTaken = "AVOIDABLE_DAMAGE_TAKEN", Deaths = "DEATHS", EnemyDamageTaken = "ENEMY_DAMAGE_TAKEN",
+}
+M.modes = {}
+for _, cat in ipairs(M.categories) do
+    for _, key in ipairs(cat.modes) do M.modes[#M.modes + 1] = key end
+end
+
+function M.ModeLabel(key)
+    return _G["DAMAGE_METER_TYPE_" .. (GLOBAL[key] or "")] or FALLBACK[key] or key
+end
+function M.CategoryLabel(cat)
+    return _G[cat.label] or cat.fallback
+end
+function M.String(name, fallback)
+    return _G[name] or fallback
+end
+
+-- Per-second is the main number for these; never shown for counts.
+M.perSecondFirst = { Dps = true, Hps = true }
+M.noPerSecond = { Interrupts = true, Dispels = true, Deaths = true }
+-- The per-second modes read the same saved data as their totals.
+M.baseMode = { Dps = "DamageDone", Hps = "HealingDone" }
 
 -- Modes saved with each fight (per-second modes are derived from duration).
 M.snapshotModes = {
     "DamageDone", "HealingDone", "Absorbs", "DamageTaken",
-    "AvoidableDamageTaken", "Interrupts", "Dispels", "Deaths",
+    "AvoidableDamageTaken", "Interrupts", "Dispels", "Deaths", "EnemyDamageTaken",
 }
 -- Modes whose per-spell breakdown is saved too.
 M.spellModes = { DamageDone = true, HealingDone = true, AvoidableDamageTaken = true, DamageTaken = true }
@@ -59,6 +81,10 @@ function M:Live(modeKey, which)
     return S.Try(C_DamageMeter.GetCombatSessionFromType, st, t)
 end
 
+function M:ResetSessions()
+    if C_DamageMeter and C_DamageMeter.ResetAllCombatSessions then C_DamageMeter.ResetAllCombatSessions() end
+end
+
 -- Newest finished session ID, or nil.
 function M:LatestSessionID()
     local list = C_DamageMeter and S.Try(C_DamageMeter.GetAvailableCombatSessions)
@@ -70,8 +96,8 @@ function M:LatestSessionID()
     return best
 end
 
-local function copySpells(sessionID, t, guid)
-    local src = S.Try(C_DamageMeter.GetCombatSessionSourceFromID, sessionID, t, guid)
+local function copySpells(sessionID, t, guid, creatureID)
+    local src = S.Try(C_DamageMeter.GetCombatSessionSourceFromID, sessionID, t, guid, creatureID)
     if not src or not src.combatSpells then return nil end
     local out = {}
     for _, sp in ipairs(src.combatSpells) do
@@ -109,6 +135,7 @@ local function copyMode(sessionID, key)
         local name = src.name
         if amount and not S.IsSecret(name) then
             local guid = not S.IsSecret(src.sourceGUID) and src.sourceGUID or nil
+            local creatureID = S.Number(src.sourceCreatureID)
             local row = {
                 name = name,
                 guid = guid,
@@ -116,11 +143,11 @@ local function copyMode(sessionID, key)
                 amount = amount,
                 perSecond = S.Number(src.amountPerSecond),
                 isPlayer = src.isLocalPlayer == true,
-                deathRecapID = src.deathRecapID,
+                deathRecapID = S.Number(src.deathRecapID),
                 deathTime = S.Number(src.deathTimeSeconds),
             }
-            if M.spellModes[key] and guid then
-                row.spells = copySpells(sessionID, t, guid)
+            if M.spellModes[key] and (guid or creatureID) then
+                row.spells = copySpells(sessionID, t, guid, creatureID)
             end
             mode.sources[#mode.sources + 1] = row
         end

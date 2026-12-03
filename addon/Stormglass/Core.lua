@@ -9,19 +9,25 @@ local DEFAULTS = {
     window = {
         shown = true,
         locked = false,
+        collapsed = false,
         mode = "DamageDone",   -- a key of Enum.DamageMeterType
-        bars = 8,
-        width = 240,
-        barHeight = 18,
+        width = 300,
+        height = 200,          -- about six bars, like Blizzard's default
         scale = 1,
+        backgroundAlpha = 0.6,
         autoHide = false,      -- hide out of combat when not in a group
         point = { "RIGHT", "UIParent", "RIGHT", -40, -120 },
     },
     threat = {
         enabled = true,
+        locked = false,
+        collapsed = false,
         warnAt = 90,           -- percent of the tank's threat
         sound = true,
-        point = { "RIGHT", "UIParent", "RIGHT", -40, 60 },
+        width = 260,
+        height = 177,          -- header + five bars
+        scale = 1,
+        point = { "RIGHT", "UIParent", "RIGHT", -40, 120 },
     },
     history = {
         keep = 30,             -- fights kept across relogs
@@ -46,6 +52,13 @@ SG.copyDefaults = copyDefaults
 
 function SG:Print(msg, ...)
     print("|cff7fb2e5Stormglass|r: " .. string.format(msg, ...))
+end
+
+-- Lock or unlock both windows.
+function SG:SetLocked(v)
+    self.db.window.locked = v and true or false
+    self.db.threat.locked = v and true or false
+    if self.Options then self.Options.Refresh() end
 end
 
 -- Simple module registry: each module may define OnLoad / OnLogin.
@@ -87,6 +100,10 @@ end
 SG:On("ADDON_LOADED", function(_, name)
     if name ~= ADDON_NAME then return end
     StormglassDB = StormglassDB or {}
+    -- 0.1.0 sized the meter by bar count; size is now width x height.
+    if StormglassDB.window then
+        StormglassDB.window.bars, StormglassDB.window.barHeight = nil, nil
+    end
     copyDefaults(DEFAULTS, StormglassDB)
     SG.db = StormglassDB
     eachModule("OnLoad")

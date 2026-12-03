@@ -47,11 +47,10 @@ commands.fight = function(arg)
     SG.Window:ShowFight(n)
 end
 
-commands.lock = function() SG.db.window.locked = true SG.Options.Refresh() SG:Print("windows locked") end
+commands.lock = function() SG:SetLocked(true) SG:Print("windows locked") end
 commands.unlock = function()
-    SG.db.window.locked = false
-    SG.Options.Refresh()
-    SG:Print("windows unlocked, drag the title bars")
+    SG:SetLocked(false)
+    SG:Print("windows unlocked: drag a window to move it, its bottom-right corner to resize")
 end
 
 commands.clear = function()

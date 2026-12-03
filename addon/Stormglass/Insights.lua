@@ -15,6 +15,13 @@ local function byName(mode)
     return t
 end
 
+-- Deaths: one row per death, so count rows rather than read amounts.
+local function deathCounts(mode)
+    local t = {}
+    for _, src in ipairs(mode and mode.sources or {}) do t[src.name] = (t[src.name] or 0) + 1 end
+    return t
+end
+
 local function topSpell(src)
     local sp = src and src.spells and src.spells[1]
     if not sp then return nil end
@@ -29,7 +36,7 @@ function I.Build(fight, previous)
     local card = { label = fight.label, duration = fight.duration, success = fight.success, players = {} }
 
     local damage, avoid = byName(m.DamageDone), byName(m.AvoidableDamageTaken)
-    local interrupts, dispels, deaths = byName(m.Interrupts), byName(m.Dispels), byName(m.Deaths)
+    local interrupts, dispels, deaths = byName(m.Interrupts), byName(m.Dispels), deathCounts(m.Deaths)
     local names = {}
     for _, t in ipairs({ damage, byName(m.HealingDone), avoid, interrupts, dispels, deaths }) do
         for name in pairs(t) do names[name] = true end
@@ -44,7 +51,7 @@ function I.Build(fight, previous)
             avoidableTop = topSpell(a),
             interrupts = interrupts[name] and interrupts[name].amount or 0,
             dispels = dispels[name] and dispels[name].amount or 0,
-            deaths = deaths[name] and deaths[name].amount or 0,
+            deaths = deaths[name] or 0,
         }
     end
     -- Most avoidable damage first: that's what the group should look at.

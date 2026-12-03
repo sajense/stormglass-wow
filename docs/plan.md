@@ -44,12 +44,51 @@ after combat when values are plain.
 - Threat meter ✅ (Blizzard has none for Forever).
 - Buff/debuff uptime, resources, friendly fire – not available to add-ons.
 
+## Look
+
+Stormglass copies the art and layout of Blizzard_DamageMeter (Forever
+ships it): header `ui-damagemeters-header-bar`, bar fill
+`UI-HUD-CoolDownManager-Bar` tinted by class, `ui-damagemeters-bar-shadowbg`
+and `-shadowedge` behind each bar, `NumberFontNormal` for names and values,
+`GameFontNormalMed1` in the header, 25px bars 4px apart, the quest tracker
+collapse button, the shadowless settings cog, `WowStyle1ArrowDropdownTemplate`
+for the mode and `WowStyle2DropdownTemplate` for the session, and the
+`damagemeters-scalehandle` resize corner. Mode names come from the game's
+own `DAMAGE_METER_TYPE_*` strings, so they are localized.
+
+Blizzard's mixins are not reused: they do arithmetic on values that are
+secret to add-on code.
+
+## Bug review (December 2026)
+
+Checked against the 1.60.1 API docs and Blizzard's meter source:
+
+- `UnitIsUnit`, `UnitName`, `UnitGroupRolesAssigned`, `UnitClass` can be
+  secret in instances; none are compared directly any more (raid threat
+  used `UnitIsUnit` in a truth test).
+- Truth tests and `== nil` on secrets are errors too; `Secret.lua` has
+  `Or` / `Present` for those, used everywhere a value may be secret.
+- Dying mid-boss ended "combat" and saved half a fight, then refused the
+  real one as a duplicate. Boss fights now save on `ENCOUNTER_END`, and a
+  later copy of the same session replaces the earlier one.
+- Viewing a saved fight by index showed the wrong fight once history
+  trimmed; views now hold the fight itself.
+- Deaths mode has one row per death; the scorecard counted amounts.
+- Threat in a raid capped at the first five raid units when unsorted; now
+  tanks first, then you.
+- Threat events were dropped while the threat window was hidden.
+- Session IDs restart after a meter reset; the duplicate check now clears.
+- DPS/HPS showed total and per-second the wrong way round.
+- Blizzard's meter also keeps the server's order (its rank is the list
+  position), confirming the in-combat ordering approach.
+
 ## Modules
 
 | File | Job |
 |---|---|
 | `Core.lua` | Namespace, saved settings, event hub, module registry |
 | `Secret.lua` | The only place that inspects possibly-secret values |
+| `Skin.lua` | Blizzard-meter look: window, header buttons, bars |
 | `Source.lua` | `C_DamageMeter` wrapper: live sessions, finished-fight snapshots |
 | `History.lua` | Saves fights after combat with boss context, previous-pull lookup |
 | `Window.lua` | Meter window: live and saved views, modes, spell tooltip |
@@ -60,8 +99,6 @@ after combat when values are plain.
 
 ## Risks / open questions
 
-- Order of `combatSources` in combat: assumed to be the server's ranking
-  (what the built-in meter shows). Verify in game.
 - Which bosses make threat secret, and whether `UnitName` on party members
   turns secret in instances (handled, but affects labels).
 - Whether `GetCombatSessionFromID` keeps a session long enough after combat

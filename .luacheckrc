@@ -35,6 +35,7 @@ files["addon/Stormglass"] = {
         "UIParent",
         "UnitAffectingCombat",
         "UnitCanAttack",
+        "UnitClass",
         "UnitDetailedThreatSituation",
         "UnitExists",
         "UnitGroupRolesAssigned",

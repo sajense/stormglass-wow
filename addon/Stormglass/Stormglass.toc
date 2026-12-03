@@ -8,6 +8,7 @@
 
 Core.lua
 Secret.lua
+Skin.lua
 Source.lua
 History.lua
 Window.lua

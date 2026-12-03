@@ -1,223 +1,285 @@
--- Stormglass: the meter window.
+-- Stormglass: the meter window, laid out like Blizzard's own meter.
 --
--- Two kinds of view:
---   * live ("Current" or "Overall"): read straight from C_DamageMeter. In
---     combat the amounts are secret, so bars are drawn in the order the
---     server gives and values go to the game untouched.
---   * a saved fight from History: plain numbers, sorted, with a per-spell
---     tooltip on each bar.
--- Title bar: mouse wheel changes mode, left click changes view, drag moves.
+-- Header: fight timer, mode dropdown (arrow + name), session dropdown,
+-- settings cog, collapse button. Body: bars, resize handle in the corner.
+--
+-- Views:
+--   * "Current" / "Overall": read live from C_DamageMeter. In combat the
+--     amounts are secret, so bars keep the server's order (Blizzard's meter
+--     does the same: its rank is just the list position) and values go to
+--     the game untouched.
+--   * a saved fight (a table from History): plain numbers, with a spell
+--     breakdown tooltip on each bar.
 
 local _, SG = ...
 local S = SG.Secret
+local K = SG.Skin
 local W = {}
 SG:RegisterModule("Window", W)
 
-local TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
-local PER_SECOND = { Dps = "DamageDone", Hps = "HealingDone" }
+W.view = "Current"   -- "Current", "Overall", or a fight table from History
 
--- view: "Current", "Overall", or a history index (number)
-W.view = "Current"
+local function cfg() return SG.db.window end
 
-local function classColor(class)
-    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-    if c then return c.r, c.g, c.b end
-    return 0.5, 0.5, 0.55
+-- Rows -----------------------------------------------------------------------
+
+local function deathText(seconds)
+    seconds = S.Number(seconds)
+    if not seconds or seconds < 0 then return "" end
+    seconds = math.floor(seconds + 0.5)
+    return string.format("%dm %ds", math.floor(seconds / 60), seconds % 60)
 end
 
-local function newBar(parent, i)
-    local cfg = SG.db.window
-    local bar = CreateFrame("StatusBar", nil, parent)
-    bar:SetStatusBarTexture(TEXTURE)
-    bar:SetHeight(cfg.barHeight)
-    bar:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(20 + (i - 1) * (cfg.barHeight + 1)))
-    bar:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
-    bar.bg = bar:CreateTexture(nil, "BACKGROUND")
-    bar.bg:SetAllPoints()
-    bar.bg:SetColorTexture(0, 0, 0, 0.35)
-    bar.label = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    bar.label:SetPoint("LEFT", bar, "LEFT", 4, 0)
-    bar.amountText = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    bar.amountText:SetPoint("RIGHT", bar, "RIGHT", -4, 0)
-    bar:EnableMouse(true)
-    bar:SetScript("OnEnter", function(self) W:ShowTooltip(self) end)
-    bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    bar:Hide()
-    return bar
+-- Live rows straight from the session. Nothing here compares or adds a
+-- value that may be secret.
+function W:LiveRows(modeKey, which)
+    local session = SG.Source:Live(modeKey, which)
+    local sources = session and session.combatSources
+    if not sources then return {}, nil end
+    local Src = SG.Source
+    local rows, mine = {}, nil
+    for i, src in ipairs(sources) do
+        local row = { rank = i, name = src.name, class = src.classFilename, max = session.maxAmount,
+                      amount = src.totalAmount, isPlayer = src.isLocalPlayer == true }
+        if modeKey == "Deaths" then
+            row.amount, row.max, row.rank = 1, 1, nil
+            row.text = which == "Overall" and "" or deathText(src.deathTimeSeconds)
+        elseif Src.perSecondFirst[modeKey] then
+            row.amount, row.perSecond = src.amountPerSecond, src.totalAmount
+        elseif not Src.noPerSecond[modeKey] then
+            row.perSecond = src.amountPerSecond
+        end
+        rows[#rows + 1] = row
+        if row.isPlayer then mine = i end
+    end
+    -- Per-second modes: the bar length follows the per-second number, and
+    -- maxAmount is the total's max, so scale to the top row instead. The
+    -- top row is first in the server's order.
+    if Src.perSecondFirst[modeKey] and rows[1] then
+        for _, r in ipairs(rows) do r.max = rows[1].amount end
+    end
+    return rows, mine
 end
+
+function W:FightRows(fight, modeKey)
+    local Src = SG.Source
+    local mode = fight and fight.modes[Src.baseMode[modeKey] or modeKey]
+    if not mode then return {}, nil end
+    local dur = fight.duration or mode.duration
+    local rows = {}
+    for _, src in ipairs(mode.sources) do
+        local perSecond = src.perSecond or (dur and dur > 0 and src.amount / dur) or nil
+        local row = { name = src.name, class = src.class, amount = src.amount, spells = src.spells,
+                      isPlayer = src.isPlayer }
+        if modeKey == "Deaths" then
+            row.amount, row.text = 1, deathText(src.deathTime)
+        elseif Src.perSecondFirst[modeKey] then
+            row.amount, row.perSecond = perSecond or 0, src.amount
+        elseif not Src.noPerSecond[modeKey] then
+            row.perSecond = perSecond
+        end
+        rows[#rows + 1] = row
+    end
+    if modeKey ~= "Deaths" then
+        table.sort(rows, function(a, b) return a.amount > b.amount end)
+    end
+    local mine
+    for i, r in ipairs(rows) do
+        r.rank = modeKey ~= "Deaths" and i or nil
+        r.max = rows[1].amount
+        if r.isPlayer then mine = i end
+    end
+    return rows, mine
+end
+
+function W:Rows()
+    local modeKey = cfg().mode
+    local rows, mine
+    if type(self.view) == "table" then
+        rows, mine = self:FightRows(self.view, modeKey)
+    else
+        rows, mine = self:LiveRows(modeKey, self.view)
+    end
+    -- Like Blizzard's meter: if you're further down than the window shows,
+    -- your bar takes the last slot (with your real rank).
+    local n = self.frame and K.BarCapacity(self.frame) or #rows
+    if mine and mine > n and n > 0 then
+        local shown = {}
+        for i = 1, n - 1 do shown[i] = rows[i] end
+        shown[n] = rows[mine]
+        rows = shown
+    end
+    return rows
+end
+
+-- Header ---------------------------------------------------------------------
+
+local function viewName(view)
+    if type(view) == "table" then return view.label or "?" end
+    if view == "Overall" then return SG.Source.String("DAMAGE_METER_OVERALL_SESSION_SHORT", "O") end
+    return SG.Source.String("DAMAGE_METER_CURRENT_SESSION_SHORT", "C")
+end
+
+local function fightMenuName(f)
+    local result = ""
+    if f.success == true then result = " |cff40ff40" .. "kill" .. "|r"
+    elseif f.success == false then result = " |cffff5050" .. "wipe" .. "|r" end
+    return string.format("%s %s%s", f.label or "?", K.Timer(f.duration), result)
+end
+
+function W:BuildHeader()
+    local f = self.frame
+    local Src = SG.Source
+
+    local session = CreateFrame("DropdownButton", nil, f, "WowStyle2DropdownTemplate")
+    session:SetSize(32, 18)
+    session:SetPoint("RIGHT", f.Settings, "LEFT", -2, 3)
+    session.SessionName = session:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
+    session.SessionName:SetPoint("TOPLEFT")
+    session.SessionName:SetPoint("BOTTOMRIGHT")
+    session:SetupMenu(function(_, root)
+        local function isSel(v) return W.view == v end
+        local function set(v) W:SetView(v) end
+        local fights = SG.History:Fights()
+        for i = #fights, 1, -1 do
+            root:CreateRadio(fightMenuName(fights[i]), isSel, set, fights[i])
+        end
+        if #fights > 0 then root:CreateDivider() end
+        root:CreateRadio(Src.String("DAMAGE_METER_CURRENT_SESSION", "Current Fight"), isSel, set, "Current")
+        root:CreateRadio(Src.String("DAMAGE_METER_OVERALL_SESSION", "Overall"), isSel, set, "Overall")
+    end)
+    f.Session = session
+
+    local mode = CreateFrame("DropdownButton", nil, f, "WowStyle1ArrowDropdownTemplate")
+    mode:SetPoint("TOPLEFT", f.Timer, "TOPRIGHT", 0, 6)
+    mode.TypeName = mode:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
+    mode.TypeName:SetJustifyH("LEFT")
+    mode.TypeName:SetWordWrap(false)
+    mode.TypeName:SetPoint("LEFT", mode.Arrow or mode, "RIGHT", 0, 3)
+    mode.TypeName:SetPoint("RIGHT", session, "LEFT", -5, 0)
+    mode:SetupMenu(function(_, root)
+        local function isSel(key) return cfg().mode == key end
+        local function set(key) W:SetMode(key) end
+        for _, cat in ipairs(Src.categories) do
+            local sub = root:CreateButton(Src.CategoryLabel(cat))
+            for _, key in ipairs(cat.modes) do sub:CreateRadio(Src.ModeLabel(key), isSel, set, key) end
+        end
+    end)
+    f.Mode = mode
+
+    f.Settings:SetupMenu(function(_, root)
+        root:CreateButton(SG.Source.String("SETTINGS", "Settings"), function() SG.Options:Open() end)
+        if cfg().locked then
+            root:CreateButton(SG.Source.String("DAMAGE_METER_UNLOCK_WINDOW", "Unlock Window"),
+                function() SG:SetLocked(false) end)
+        else
+            root:CreateButton(SG.Source.String("DAMAGE_METER_LOCK_WINDOW", "Lock Window"),
+                function() SG:SetLocked(true) end)
+        end
+        root:CreateButton("Last fight scorecard", function() SG.Insights:Report() end)
+        root:CreateDivider()
+        root:CreateButton(SG.Source.String("DAMAGE_METER_RESET_ALL_SESSIONS", "Reset All Sessions"),
+            function() SG.Source:ResetSessions() end)
+        root:CreateButton("Forget saved fights", function() SG.History:Clear() end)
+        root:CreateButton(SG.Source.String("DAMAGE_METER_HIDE_WINDOW", "Hide Window"),
+            function() W:SetShown(false) SG.Options.Refresh() end)
+    end)
+end
+
+-- Window ---------------------------------------------------------------------
 
 function W:Create()
     if self.frame then return end
-    local cfg = SG.db.window
-    local f = CreateFrame("Frame", "StormglassWindow", UIParent)
+    local f = K.Window("StormglassWindow", cfg())
     self.frame = f
-    f:SetSize(cfg.width, 20 + cfg.bars * (cfg.barHeight + 1))
-    f:SetScale(cfg.scale)
-    f:SetClampedToScreen(true)
-    f:SetMovable(true)
-    f.bg = f:CreateTexture(nil, "BACKGROUND")
-    f.bg:SetAllPoints()
-    f.bg:SetColorTexture(0.05, 0.07, 0.1, 0.6)
-
-    local title = CreateFrame("Button", nil, f)
-    title:SetPoint("TOPLEFT")
-    title:SetPoint("TOPRIGHT")
-    title:SetHeight(18)
-    title:RegisterForDrag("LeftButton")
-    title:SetScript("OnDragStart", function() if not cfg.locked then f:StartMoving() end end)
-    title:SetScript("OnDragStop", function()
-        f:StopMovingOrSizing()
-        local p, _, rp, x, y = f:GetPoint(1)
-        cfg.point = { p, "UIParent", rp, x, y }
-    end)
-    title:EnableMouseWheel(true)
-    title:SetScript("OnMouseWheel", function(_, delta) W:StepMode(delta < 0 and 1 or -1) end)
-    title:SetScript("OnClick", function() W:StepView() end)
-    title.text = title:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    title.text:SetPoint("LEFT", 4, 0)
-    f.title = title
-
-    self.bars = {}
-    for i = 1, cfg.bars do self.bars[i] = newBar(f, i) end
-
-    -- Live views refresh on meter events, throttled, plus a slow ticker in
-    -- combat for the per-second modes.
+    self:BuildHeader()
+    function f.OnResized() W:Refresh() end
+    -- Spell breakdown tooltip on every bar, including ones made later.
+    function f.OnBarCreated(_, b)
+        b:SetScript("OnEnter", function(bar) W:ShowTooltip(bar) end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    f:SetScript("OnSizeChanged", function() W.dirty = true end)
+    -- Live views redraw on meter events (throttled) and twice a second in
+    -- combat so the timer and per-second numbers tick.
     f:SetScript("OnUpdate", function(_, elapsed)
         W.elapsed = (W.elapsed or 0) + elapsed
-        if W.dirty or (W.elapsed > 0.5 and type(W.view) == "string" and InCombatLockdown()) then
+        local ticking = type(W.view) == "string" and InCombatLockdown()
+        if (W.dirty and W.elapsed > 0.1) or (ticking and W.elapsed > 0.5) then
             W.elapsed, W.dirty = 0, false
             W:Refresh()
         end
     end)
-    self:ApplySettings()
+    self:UpdateShown()
 end
 
 function W:ApplySettings()
-    local cfg = SG.db.window
-    local f = self.frame
-    if not f then return end
-    f:ClearAllPoints()
-    local p = cfg.point
-    f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
-    f:SetScale(cfg.scale)
+    if not self.frame then return end
+    K.ApplyPosition(self.frame, cfg())
+    self.frame.Body.Background:SetAlpha(cfg().backgroundAlpha)
     self:UpdateShown()
 end
 
 function W:UpdateShown()
-    local cfg = SG.db.window
-    local show = cfg.shown
-    if show and cfg.autoHide and not InCombatLockdown() and not IsInGroup() then show = false end
+    local c = cfg()
+    local show = c.shown
+    if show and c.autoHide and not InCombatLockdown() and not IsInGroup() then show = false end
     if self.frame then self.frame:SetShown(show) end
     if show then self:Refresh() end
 end
 
 function W:SetShown(v)
-    SG.db.window.shown = v and true or false
+    cfg().shown = v and true or false
     self:UpdateShown()
 end
 
-function W:Toggle() self:SetShown(not SG.db.window.shown) end
+function W:Toggle() self:SetShown(not cfg().shown) end
 
+function W:SetMode(key)
+    cfg().mode = key
+    self:Refresh()
+end
+
+function W:SetView(view)
+    self.view = view
+    self:Refresh()
+end
+
+-- Mouse-wheel / keybind friendly stepping through modes.
 function W:StepMode(dir)
     local modes = SG.Source.modes
     local cur = 1
-    for i, m in ipairs(modes) do if m.key == SG.db.window.mode then cur = i end end
-    cur = (cur - 1 + dir) % #modes + 1
-    SG.db.window.mode = modes[cur].key
-    self:Refresh()
-end
-
--- Current -> Overall -> newest saved fight -> older ... -> Current
-function W:StepView()
-    local n = #SG.History:Fights()
-    if self.view == "Current" then
-        self.view = "Overall"
-    elseif self.view == "Overall" then
-        self.view = n > 0 and n or "Current"
-    elseif type(self.view) == "number" and self.view > 1 then
-        self.view = self.view - 1
-    else
-        self.view = "Current"
-    end
-    self:Refresh()
+    for i, key in ipairs(modes) do if key == cfg().mode then cur = i end end
+    self:SetMode(modes[(cur - 1 + dir) % #modes + 1])
 end
 
 function W:ShowFight(index)
-    self.view = index
+    local fight = SG.History:Get(index)
+    if fight then self.view = fight end
     self:SetShown(true)
 end
 
-local function viewLabel(view)
-    if type(view) == "number" then
-        local fight = SG.History:Get(view)
-        return fight and fight.label or "?"
-    end
-    return view == "Overall" and "Overall" or "Current"
-end
-
--- Rows to draw: { name, class, amount, max, perSecond, spells }. Amounts
--- may be secret for live views in combat.
-function W:Rows()
-    local modeKey = SG.db.window.mode
-    if type(self.view) == "number" then
-        local fight = SG.History:Get(self.view)
-        local base = PER_SECOND[modeKey] or modeKey
-        local mode = fight and fight.modes[base]
-        if not mode then return {} end
-        local rows, dur = {}, fight.duration or mode.duration
-        for _, src in ipairs(mode.sources) do
-            local amount = src.amount
-            if PER_SECOND[modeKey] then
-                amount = src.perSecond or (dur and dur > 0 and src.amount / dur) or 0
-            end
-            rows[#rows + 1] = { name = src.name, class = src.class, amount = amount, spells = src.spells }
-        end
-        table.sort(rows, function(a, b) return a.amount > b.amount end)
-        local max = rows[1] and rows[1].amount or 0
-        for _, r in ipairs(rows) do r.max = max end
-        return rows
-    end
-
-    local session = SG.Source:Live(modeKey, self.view)
-    if not session or not session.combatSources then return {} end
-    local rows = {}
-    for _, src in ipairs(session.combatSources) do
-        local amount = src.totalAmount
-        if PER_SECOND[modeKey] then amount = src.amountPerSecond end
-        rows[#rows + 1] = { name = src.name, class = src.classFilename, amount = amount, max = session.maxAmount }
-    end
-    -- Sort only when every amount is readable (out of combat).
-    local plain = true
-    for _, r in ipairs(rows) do if S.IsSecret(r.amount) then plain = false break end end
-    if plain then
-        table.sort(rows, function(a, b) return (a.amount or 0) > (b.amount or 0) end)
-        local top = rows[1] and rows[1].amount
-        for _, r in ipairs(rows) do r.max = top end
-    end
-    return rows
+local function timerSeconds(view)
+    if type(view) == "table" then return view.duration end
+    if not C_DamageMeter then return nil end
+    local st = Enum.DamageMeterSessionType and Enum.DamageMeterSessionType[view]
+    return st and S.Try(C_DamageMeter.GetSessionDurationSeconds, st)
 end
 
 function W:Refresh()
-    if not self.frame or not self.frame:IsShown() then return end
-    local modeKey = SG.db.window.mode
-    self.frame.title.text:SetText(string.format("%s - %s",
-        SG.Source.modeLabel[modeKey] or modeKey, viewLabel(self.view)))
-    local rows = self:Rows()
-    for i, bar in ipairs(self.bars) do
-        local r = rows[i]
-        if r then
-            bar.row = r
-            bar:SetMinMaxValues(0, S.Or(r.max, 1))
-            bar:SetValue(S.Or(r.amount, 0))
-            bar:SetStatusBarColor(classColor(r.class))
-            bar.label:SetText(S.Or(r.name, ""))
-            bar.amountText:SetText(S.Abbrev(r.amount))
-            bar:Show()
-        else
-            bar.row = nil
-            bar:Hide()
-        end
+    local f = self.frame
+    if not f or not f:IsShown() then return end
+    -- A saved fight that was dropped from history: back to live.
+    if type(self.view) == "table" and not SG.History:Contains(self.view) then self.view = "Current" end
+    local modeKey = cfg().mode
+    f.Timer:SetText(K.Timer(timerSeconds(self.view)))
+    f.Mode.TypeName:SetText(SG.Source.ModeLabel(modeKey))
+    f.Session.SessionName:SetText(viewName(self.view))
+    local empty
+    if modeKey == "AvoidableDamageTaken" then
+        empty = SG.Source.String("DAMAGE_METER_AVOIDABLE_DAMAGE_NOT_ACTIVE", "No avoidable damage taken.")
     end
+    K.Fill(f, self:Rows(), empty)
 end
 
 function W:ShowTooltip(bar)
@@ -238,13 +300,17 @@ end
 
 function W:OnLogin()
     self:Create()
+    local f = self.frame
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel", function(_, delta) W:StepMode(delta < 0 and 1 or -1) end)
+
     local function mark() W.dirty = true end
     SG:On("DAMAGE_METER_CURRENT_SESSION_UPDATED", mark)
     SG:On("DAMAGE_METER_COMBAT_SESSION_UPDATED", mark)
     SG:On("DAMAGE_METER_RESET", mark)
     SG:On("PLAYER_REGEN_DISABLED", function()
         -- A new fight: jump back to the live view.
-        if type(W.view) == "number" then W.view = "Current" end
+        if type(W.view) == "table" then W.view = "Current" end
         W:UpdateShown()
     end)
     SG:On("PLAYER_REGEN_ENABLED", function() W:UpdateShown() end)

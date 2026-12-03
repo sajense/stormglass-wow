@@ -38,11 +38,6 @@ end
 local function slash(msg) _G.SlashCmdList.STORMGLASS(msg) end
 local function window() return _G.StormglassWindow end
 local function threatFrame() return _G.StormglassThreat end
-local function shownBars(bars)
-    local out = {}
-    for _, b in ipairs(bars) do if b.shown then out[#out + 1] = b end end
-    return out
-end
 
 local function sampleFight(id)
     wow.addSession(id, 100, {
@@ -63,13 +58,23 @@ end
 
 local tests = {}
 
+local function meter(SG) return SG.Window.frame end
+local function bar(SG, i) return meter(SG).bars[i] end
+local function text(fs) return wow.reveal(fs.text) end
+
 tests["loads with defaults and registers slash commands"] = function()
-    local SG = boot()
-    assert(_G.Stormglass == SG)
+    boot()
     assert(_G.StormglassDB.window.mode == "DamageDone")
     assert(_G.StormglassDB.history.keep == 30)
     assert(_G.SLASH_STORMGLASS2 == "/storm")
     assert(window() and window().shown)
+end
+
+tests["old saved settings are migrated"] = function()
+    boot({ window = { bars = 8, barHeight = 18, mode = "Dps" } })
+    local w = _G.StormglassDB.window
+    assert(w.bars == nil and w.barHeight == nil)
+    assert(w.mode == "Dps" and w.height == 200)
 end
 
 tests["live meter in combat draws secret values in server order"] = function()
@@ -79,38 +84,133 @@ tests["live meter in combat draws secret values in server order"] = function()
         { name = "Low", amount = 10 }, { name = "High", amount = 99 },
     }, true)
     SG.Window:Refresh()
-    local bars = shownBars(SG.Window.bars)
-    assert(#bars == 2, "expected 2 bars, got " .. #bars)
-    assert(wow.reveal(bars[1].label.text) == "Low", "server order must be kept with secrets")
-    assert(wow.isSecret(bars[1].value), "bar value passed through as secret")
-    assert(wow.isSecret(bars[1].max), "max passed through as secret")
+    assert(text(bar(SG, 1).Name) == "1. Low", "server order kept: " .. tostring(text(bar(SG, 1).Name)))
+    assert(wow.isSecret(bar(SG, 1).Name.text), "secret name stays secret")
+    assert(wow.isSecret(bar(SG, 1).StatusBar.value), "bar value passed through as secret")
+    assert(wow.isSecret(bar(SG, 1).StatusBar.max), "max passed through as secret")
+    assert(wow.isSecret(bar(SG, 1).Value.text), "value text from secret numbers")
+    assert(not bar(SG, 3) or not bar(SG, 3).shown)
 end
 
-tests["live meter out of combat is sorted"] = function()
+tests["live meter out of combat is sorted, with per-second"] = function()
     local SG = boot()
     wow.setLive("Current", "DamageDone", {
-        { name = "Low", amount = 10 }, { name = "High", amount = 99 },
+        { name = "Low", amount = 10 }, { name = "High", amount = 990 },
     }, false)
     SG.Window:Refresh()
-    assert(SG.Window.bars[1].label.text == "High")
-    assert(SG.Window.bars[1].value == 99 and SG.Window.bars[1].max == 99)
+    assert(text(bar(SG, 1).Name) == "1. Low", "live keeps server order even out of combat")
+    assert(text(bar(SG, 1).Value) == "10 (1)", text(bar(SG, 1).Value))
+    SG.db.window.mode = "Dps"
+    wow.setLive("Current", "Dps", { { name = "High", amount = 990 }, { name = "Low", amount = 10 } }, false)
+    SG.Window:Refresh()
+    assert(text(bar(SG, 1).Value) == "99 (990)", "DPS first: " .. text(bar(SG, 1).Value))
+    assert(bar(SG, 2).StatusBar.max == 99, "per-second bars scale to the top per-second")
 end
 
-tests["fight is saved when combat ends, with boss context"] = function()
+tests["counts show no per-second"] = function()
     local SG = boot()
-    wow.fire("ENCOUNTER_START", 601, "Big Boss", 1)
+    SG.db.window.mode = "Interrupts"
+    wow.setLive("Current", "Interrupts", { { name = "Kicker", amount = 4 } }, false)
+    SG.Window:Refresh()
+    assert(text(bar(SG, 1).Value) == "4")
+end
+
+tests["your bar is pinned when you are below the fold"] = function()
+    local SG = boot()
+    local rows = {}
+    for i = 1, 9 do rows[i] = { name = "P" .. i, amount = 100 - i } end
+    rows[9].isPlayer = true
+    rows[9].name = "Me"
+    wow.setLive("Current", "DamageDone", rows, true)
+    wow.combat = true
+    SG.Window:Refresh()
+    local cap = SG.Skin.BarCapacity(meter(SG))
+    assert(cap == 5, "200px window holds 5 bars, got " .. cap)
+    assert(text(bar(SG, 5).Name) == "9. Me", text(bar(SG, 5).Name))
+end
+
+tests["resizing changes how many bars show"] = function()
+    local SG = boot()
+    local rows = {}
+    for i = 1, 9 do rows[i] = { name = "P" .. i, amount = 100 - i } end
+    wow.setLive("Current", "DamageDone", rows, false)
+    meter(SG):SetHeight(300)
+    SG.Window:Refresh()
+    assert(bar(SG, 9).shown, "300px fits 9 bars")
+end
+
+tests["header shows mode, view and timer"] = function()
+    local SG = boot()
+    wow.meter.duration = 83
+    SG.Window:Refresh()
+    local f = meter(SG)
+    assert(f.Timer.text == "[1:23] ", f.Timer.text)
+    assert(f.Mode.TypeName.text == "Damage Done")
+    _G.DAMAGE_METER_TYPE_DAMAGE_DONE = "Schaden"
+    SG.Window:Refresh()
+    assert(f.Mode.TypeName.text == "Schaden", "uses the game's localized label")
+    _G.DAMAGE_METER_TYPE_DAMAGE_DONE = nil
+end
+
+tests["mode and session menus"] = function()
+    local SG = boot()
+    local f = meter(SG)
+    local root = wow.menu(f.Mode)
+    assert(#root.items == 3, "three categories like Blizzard's meter")
+    local healing = root.items[2]
+    assert(healing.text == "Healing" and healing.items[2].text == "HPS")
+    healing.items[2].pick()
+    assert(SG.db.window.mode == "Hps")
+
+    SG.History:Add({ label = "Boss", duration = 65, success = true, modes = {} })
+    local sessions = wow.menu(f.Session)
+    assert(sessions.items[1].text:find("Boss %[1:05%]") and sessions.items[1].text:find("kill"))
+    sessions.items[1].pick()
+    assert(SG.Window.view == SG.History:Latest())
+    assert(f.Session.SessionName.text == "Boss")
+    sessions = wow.menu(f.Session)
+    sessions.items[4].pick()
+    assert(SG.Window.view == "Overall")
+end
+
+tests["settings cog locks both windows"] = function()
+    local SG = boot()
+    local root = wow.menu(meter(SG).Settings)
+    root.items[2].pick()
+    assert(SG.db.window.locked and SG.db.threat.locked)
+end
+
+tests["fight is saved when combat ends"] = function()
+    local SG = boot()
     sampleFight(5)
-    wow.fire("ENCOUNTER_END", 601, "Big Boss", 1, 5, 1)
     wow.fire("PLAYER_REGEN_ENABLED")
     local f = SG.History:Latest()
-    assert(f, "fight saved")
-    assert(f.encounterName == "Big Boss" and f.success == true and f.isBoss)
+    assert(f and f.label == "Testing Grounds" and not f.isBoss)
     assert(f.modes.DamageDone.sources[1].name == "Bob", "sources sorted by amount")
     local me = f.modes.DamageDone.sources[2]
     assert(me.spells and #me.spells == 2 and me.spells[1].amount == 20000)
-    -- the same session isn't saved twice
     wow.fire("PLAYER_REGEN_ENABLED")
+    assert(#SG.History:Fights() == 1, "same session not saved twice")
+end
+
+tests["dying mid-boss waits for the boss to end"] = function()
+    local SG = boot()
+    wow.fire("ENCOUNTER_START", 601, "Big Boss", 1)
+    sampleFight(5)
+    wow.fire("PLAYER_REGEN_ENABLED")   -- you died; the fight goes on
+    assert(#SG.History:Fights() == 0, "not saved mid-encounter")
+    wow.fire("ENCOUNTER_END", 601, "Big Boss", 1, 5, 1)
+    local f = SG.History:Latest()
+    assert(f and f.encounterName == "Big Boss" and f.success == true and f.isBoss)
+end
+
+tests["a boss end replaces an earlier copy of the same session"] = function()
+    local SG = boot()
+    sampleFight(7)
+    wow.fire("PLAYER_REGEN_ENABLED")
+    wow.fire("ENCOUNTER_END", 9, "Late Boss", 1, 5, 0)
     assert(#SG.History:Fights() == 1)
+    assert(SG.History:Latest().encounterName == "Late Boss" and SG.History:Latest().success == false)
 end
 
 tests["saved fights survive a relog"] = function()
@@ -120,8 +220,22 @@ tests["saved fights survive a relog"] = function()
     local SG = boot(_G.StormglassDB)
     assert(#SG.History:Fights() == 1)
     slash("fight 1")
-    assert(SG.Window.view == 1)
-    assert(SG.Window.bars[1].label.text == "Bob")
+    assert(SG.Window.view == SG.History:Get(1))
+    assert(text(bar(SG, 1).Name) == "1. Bob")
+end
+
+tests["viewing a saved fight survives history trimming"] = function()
+    local SG = boot()
+    SG.db.history.keep = 2
+    SG.History:Add({ label = "A", modes = { DamageDone = { sources = { { name = "a", amount = 1 } } } } })
+    SG.History:Add({ label = "B", modes = { DamageDone = { sources = { { name = "b", amount = 1 } } } } })
+    SG.Window:SetView(SG.History:Get(2))
+    SG.History:Add({ label = "C", modes = {} })
+    SG.Window:Refresh()
+    assert(SG.Window.view.label == "B", "still showing B after A was dropped")
+    SG.History:Add({ label = "D", modes = {} })
+    SG.Window:Refresh()
+    assert(SG.Window.view == "Current", "B dropped: back to live")
 end
 
 tests["history keeps only the newest fights"] = function()
@@ -132,41 +246,35 @@ tests["history keeps only the newest fights"] = function()
     assert(SG.History:Get(1).label == "F4")
 end
 
-tests["history view derives DPS from duration"] = function()
+tests["saved fight view derives DPS from duration"] = function()
     local SG = boot()
-    SG.History:Add({ label = "X", duration = 10, modes = { DamageDone = { total = 100, sources = {
-        { name = "A", amount = 100 }, { name = "B", amount = 50 } } } } })
+    SG.History:Add({ label = "X", duration = 10, modes = { DamageDone = { total = 150, sources = {
+        { name = "B", amount = 50 }, { name = "A", amount = 100 } } } } })
     SG.db.window.mode = "Dps"
-    SG.Window.view = 1
-    SG.Window:Refresh()
-    assert(SG.Window.bars[1].value == 10, "100 damage over 10s is 10 DPS")
-end
-
-tests["clicking the title steps through views"] = function()
-    local SG = boot()
-    SG.History:Add({ label = "Old", modes = {} })
-    SG.History:Add({ label = "New", modes = {} })
-    local seen = {}
-    for _ = 1, 4 do SG.Window:StepView() seen[#seen + 1] = tostring(SG.Window.view) end
-    assert(table.concat(seen, ",") == "Overall,2,1,Current", table.concat(seen, ","))
+    SG.Window:SetView(SG.History:Latest())
+    assert(text(bar(SG, 1).Name) == "1. A", "saved fights are sorted")
+    assert(bar(SG, 1).StatusBar.value == 10, "100 damage over 10s is 10 DPS")
+    assert(text(bar(SG, 1).Value) == "10 (100)")
 end
 
 local function threatSetup(secret)
-    wow.units.target = { exists = true, hostile = true, combat = true }
+    wow.units.target = { exists = true, hostile = true, combat = true, name = "Ogre" }
     wow.group.members = { { unit = "party1" } }
-    wow.units.party1 = { exists = true, name = "Tank", role = "TANK" }
+    wow.units.party1 = { exists = true, name = "Tank", role = "TANK", class = "WARRIOR" }
     local w = secret and wow.secret or function(v) return v end
     wow.threat.party1 = { w(true), w(3), w(100), w(100), w(5000) }
     wow.threat.player = { w(false), w(1), w(95), w(95), w(4750) }
 end
+local function tbar(SG, i) return SG.Threat.frame.bars[i] end
 
 tests["threat sorts tank first and warns once past the threshold"] = function()
     local SG = boot()
     threatSetup(false)
     SG.Threat:Refresh()
     assert(threatFrame().shown)
-    assert(SG.Threat.bars[1].label.text == "Tank")
-    assert(SG.Threat.bars[2].value == 95)
+    assert(threatFrame().Title.text == "Ogre")
+    assert(text(tbar(SG, 1).Name) == "Tank")
+    assert(tbar(SG, 2).StatusBar.value == 95 and text(tbar(SG, 2).Value) == "95%")
     assert(#wow.sounds == 1, "warned")
     SG.Threat:Refresh()
     assert(#wow.sounds == 1, "warned only once")
@@ -177,14 +285,39 @@ tests["threat sorts tank first and warns once past the threshold"] = function()
     assert(#wow.sounds == 2, "warns again after dropping back")
 end
 
+tests["threat never warns the tank"] = function()
+    local SG = boot()
+    threatSetup(false)
+    wow.playerRole = "TANK"
+    SG.Threat:Refresh()
+    assert(#wow.sounds == 0)
+end
+
 tests["secret threat keeps fixed order and does not warn"] = function()
     local SG = boot()
     threatSetup(true)
+    wow.secretNames, wow.secretRoles = true, true
     SG.Threat:Refresh()
     assert(threatFrame().shown)
-    assert(SG.Threat.bars[1].label.text == "Me", "fixed order: player first")
-    assert(wow.isSecret(SG.Threat.bars[1].value))
+    assert(text(tbar(SG, 1).Name) == "Me", "fixed order: player first when roles are secret")
+    assert(wow.isSecret(tbar(SG, 1).StatusBar.value))
+    assert(wow.isSecret(threatFrame().Title.text), "secret target name passed through")
     assert(#wow.sounds == 0)
+end
+
+tests["threat in a raid uses raid units only"] = function()
+    local SG = boot()
+    threatSetup(false)
+    wow.group.raid = true
+    wow.group.members = { { unit = "raid1" }, { unit = "raid2" } }
+    wow.units.raid1 = { exists = true, name = "Me" }
+    wow.units.raid2 = { exists = true, name = "Tank", role = "TANK" }
+    wow.threat.raid1 = wow.threat.player
+    wow.threat.raid2 = wow.threat.party1
+    local units = SG.Threat:Units()
+    assert(#units == 3 and units[1] == "raid2", table.concat(units, ","))
+    SG.Threat:Refresh()
+    assert(#wow.sounds == 1, "warning reads the player directly in a raid")
 end
 
 tests["threat hides without a hostile target"] = function()
@@ -195,6 +328,13 @@ tests["threat hides without a hostile target"] = function()
     assert(not threatFrame().shown)
 end
 
+tests["threat events reach a hidden window"] = function()
+    boot()
+    threatSetup(false)
+    wow.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    assert(threatFrame().shown, "a hidden window gets no OnUpdate, so events refresh directly")
+end
+
 tests["scorecard ranks avoidable damage and compares pulls"] = function()
     local SG = boot()
     local function fight(dps)
@@ -203,15 +343,16 @@ tests["scorecard ranks avoidable damage and compares pulls"] = function()
             AvoidableDamageTaken = { sources = {
                 { name = "Me", amount = 10 },
                 { name = "Bob", amount = 900, spells = { { spellID = 77, amount = 900 } } } } },
-            Deaths = { sources = { { name = "Bob", amount = 1 } } },
+            Deaths = { sources = { { name = "Bob", amount = 0 }, { name = "Bob", amount = 0 } } },
         } }
     end
     local card = SG.Insights.Build(fight(110), fight(100))
     assert(card.players[1].name == "Bob" and card.players[1].avoidableTop == "Spell 77")
+    assert(card.players[1].deaths == 2, "deaths counted per row")
     assert(math.abs(card.compare.change - 10) < 0.01)
-    local text = table.concat(SG.Insights.Lines(card), "\n")
-    assert(text:find("Bob: 1 death, 900 avoidable %(Spell 77%)"), text)
-    assert(text:find("%+10%%"), text)
+    local lines = table.concat(SG.Insights.Lines(card), "\n")
+    assert(lines:find("Bob: 2 deaths, 900 avoidable %(Spell 77%)"), lines)
+    assert(lines:find("%+10%%"), lines)
 end
 
 tests["previous pull matches the same boss"] = function()

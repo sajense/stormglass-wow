@@ -49,6 +49,23 @@ local function newRegion(kind, name, parent)
         self.text = t
     end
     function methods:GetText() return self.text end
+    function methods:SetFormattedText(fmt, ...)
+        local args, secret = { ... }, false
+        for i = 1, select("#", ...) do
+            if M.isSecret(args[i]) then secret = true args[i] = M.reveal(args[i]) end
+        end
+        local s = string.format(fmt, unpack(args, 1, select("#", ...)))
+        self.text = secret and M.secret(s) or s
+    end
+    function methods:SetSize(w, h) self.width, self.height = w, h end
+    function methods:SetWidth(w) self.width = w end
+    function methods:SetHeight(h) self.height = h end
+    function methods:GetWidth() return self.width or 0 end
+    function methods:GetHeight() return self.height or 0 end
+    function methods:SetAlpha(a) self.alpha = a end
+    function methods:SetVertexColor(r, g, b) self.color = { r, g, b } end
+    function methods:SetupMenu(gen) self.menu = gen end
+    function methods:IsMenuOpen() return false end
     function methods:SetValue(v)
         assert(type(v) == "number" or M.isSecret(v), "SetValue needs a number")
         self.value = v
@@ -69,6 +86,7 @@ function M.reset()
     M.threat = {}                              -- [unit] = { isTanking, status, scaled, raw, rawThreat }
     M.instance = { "Testing Grounds", "party", 1 }
     M.meter = { live = {}, sessions = {}, sources = {}, available = {} }
+    M.secretNames, M.secretRoles, M.playerRole = false, false, nil
 end
 
 -- meter helpers -------------------------------------------------------------
@@ -91,7 +109,8 @@ function M.addSession(id, duration, modes)
             session.combatSources[#session.combatSources + 1] = {
                 sourceGUID = row.guid, name = row.name, classFilename = row.class or "WARRIOR",
                 totalAmount = row.amount, amountPerSecond = row.perSecond or row.amount / duration,
-                isLocalPlayer = row.isPlayer or false, deathRecapID = 0, deathTimeSeconds = 0,
+                isLocalPlayer = row.isPlayer or false, deathRecapID = row.deathRecapID or 0,
+                deathTimeSeconds = row.deathTime or 0,
             }
             session.totalAmount = session.totalAmount + row.amount
             if row.amount > session.maxAmount then session.maxAmount = row.amount end
@@ -115,7 +134,8 @@ function M.setLive(which, key, rows, secret)
     for _, row in ipairs(rows) do
         session.combatSources[#session.combatSources + 1] = {
             name = secret and M.secret(row.name) or row.name, classFilename = row.class or "MAGE",
-            totalAmount = wrap(row.amount), amountPerSecond = wrap(row.amount / 10), isLocalPlayer = false,
+            totalAmount = wrap(row.amount), amountPerSecond = wrap(row.amount / 10),
+            isLocalPlayer = row.isPlayer or false,
         }
         if row.amount > max then max = row.amount end
     end
@@ -162,11 +182,21 @@ function M.install(env)
     env.GetNumSubgroupMembers = function() return #M.group.members end
     local function unit(u) return M.units[u] or {} end
     env.UnitExists = function(u) return u == "player" or unit(u).exists == true end
-    env.UnitName = function(u) return u == "player" and "Me" or unit(u).name end
+    env.UnitName = function(u)
+        if u == "player" then return M.secretNames and M.secret("Me") or "Me" end
+        local n = unit(u).name
+        if M.secretNames and n then return M.secret(n) end
+        return n
+    end
     env.UnitIsUnit = function(a, b) return a == b end
     env.UnitCanAttack = function(_, u) return unit(u).hostile == true end
     env.UnitAffectingCombat = function(u) return unit(u).combat == true end
-    env.UnitGroupRolesAssigned = function(u) return (u == "player" and M.playerRole) or unit(u).role or "NONE" end
+    env.UnitGroupRolesAssigned = function(u)
+        local r = (u == "player" and M.playerRole) or unit(u).role or "NONE"
+        if M.secretRoles then return M.secret(r) end
+        return r
+    end
+    env.UnitClass = function(u) local c = unit(u).class or "WARRIOR" return c, c end
     env.UnitDetailedThreatSituation = function(u)
         local t = M.threat[u]
         if not t then return end
@@ -179,6 +209,8 @@ function M.install(env)
     env.C_DamageMeter = {
         IsDamageMeterAvailable = function() return true, "" end,
         GetAvailableCombatSessions = function() return M.meter.available end,
+        GetSessionDurationSeconds = function() return M.meter.duration end,
+        ResetAllCombatSessions = function() M.meter.resets = (M.meter.resets or 0) + 1 end,
         GetCombatSessionFromType = function(st, t)
             local which = st == 0 and "Overall" or "Current"
             return M.meter.live[which .. ":" .. t] or { combatSources = {}, maxAmount = 0, totalAmount = 0 }
@@ -194,6 +226,32 @@ function M.install(env)
         end,
     }
     env.Settings = nil   -- options page is skipped headless
+end
+
+-- A fake menu description: records what a SetupMenu generator builds.
+function M.menu(dropdown)
+    local function desc()
+        local d = { items = {} }
+        function d:CreateRadio(text, isSel, set, data)
+            local it = { kind = "radio", text = text, selected = isSel(data), pick = function() set(data) end }
+            self.items[#self.items + 1] = it
+            return it
+        end
+        function d:CreateButton(text, fn)
+            local it = desc()
+            it.kind, it.text, it.pick = "button", text, fn
+            self.items[#self.items + 1] = it
+            return it
+        end
+        function d:CreateCheckbox(text, get, set)
+            self.items[#self.items + 1] = { kind = "checkbox", text = text, checked = get(), pick = set }
+        end
+        function d:CreateDivider() self.items[#self.items + 1] = { kind = "divider" } end
+        return d
+    end
+    local root = desc()
+    dropdown.menu(dropdown, root)
+    return root
 end
 
 -- events --------------------------------------------------------------------

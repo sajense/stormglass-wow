@@ -3,14 +3,23 @@
 -- Blizzard's meter loses its segments on relog. When a fight ends we copy
 -- it (now that its numbers are no longer secret) into StormglassDB, with
 -- what we know about where and what it was, and keep the newest few.
+--
+-- When a fight ends:
+--   * boss fights: on ENCOUNTER_END. Dying mid-boss drops you out of
+--     combat while the boss fight goes on, so PLAYER_REGEN_ENABLED is
+--     ignored while an encounter is running.
+--   * everything else: shortly after PLAYER_REGEN_ENABLED.
+-- If the same server session is seen again (e.g. you died, then the boss
+-- died), the newer copy replaces the older one.
 
 local _, SG = ...
 local M = {}
 SG:RegisterModule("History", M)
 
+M.SAVE_DELAY = 1     -- seconds; the server finishes the session after combat drops
 M.listeners = {}
 local encounter      -- the boss fight in progress, if any
-local lastSessionID  -- avoid saving the same session twice this login
+local savedThisLogin = {}  -- sessionID -> fight table, so re-saves replace
 
 function M:OnLoad()
     self.db = SG.db.history
@@ -37,6 +46,11 @@ function M:Get(index)
     return self.db.fights[index]
 end
 
+function M:Contains(fight)
+    for _, f in ipairs(self.db.fights) do if f == fight then return true end end
+    return false
+end
+
 -- The previous fight against the same boss (for pull-to-pull comparison).
 function M:Previous(fight)
     if not fight or not fight.encounterID then return nil end
@@ -54,39 +68,47 @@ end
 
 function M:Add(fight)
     local list = self.db.fights
-    list[#list + 1] = fight
+    local old = fight.sessionID and savedThisLogin[fight.sessionID]
+    local replaced = false
+    if old then
+        for i, f in ipairs(list) do
+            if f == old then list[i] = fight replaced = true break end
+        end
+    end
+    if not replaced then list[#list + 1] = fight end
+    if fight.sessionID then savedThisLogin[fight.sessionID] = fight end
     while #list > math.max(1, self.db.keep) do table.remove(list, 1) end
     notify(fight)
 end
 
 function M:Clear()
     wipe(self.db.fights)
+    wipe(savedThisLogin)
     notify(nil)
 end
 
-local function context(fight)
+local function addContext(fight, enc)
     fight.time = GetServerTime()
     local name, instanceType, difficultyID = GetInstanceInfo()
     fight.zone = name
     fight.instanceType = instanceType
-    if encounter then
-        fight.encounterID = encounter.id
-        fight.encounterName = encounter.name
-        fight.difficulty = encounter.difficulty or difficultyID
-        fight.success = encounter.success
+    if enc then
+        fight.encounterID = enc.id
+        fight.encounterName = enc.name
+        fight.difficulty = enc.difficulty or difficultyID
+        fight.success = enc.success
         fight.isBoss = true
     end
     fight.label = fight.encounterName or name or "Fight"
 end
 
-function M:SaveLatest()
-    local id = SG.Source:LatestSessionID()
-    if not id or id == lastSessionID then return end
-    local fight = SG.Source:Snapshot(id)
+function M:SaveLatest(enc)
+    local fight = SG.Source:Snapshot()
     if not fight then return end
-    lastSessionID = id
-    context(fight)
-    encounter = nil
+    local old = savedThisLogin[fight.sessionID]
+    -- Only a boss ending may overwrite a session already saved.
+    if old and not enc then return end
+    addContext(fight, enc)
     self:Add(fight)
 end
 
@@ -94,11 +116,29 @@ function M:OnLogin()
     SG:On("ENCOUNTER_START", function(_, id, name, difficulty)
         encounter = { id = id, name = name, difficulty = difficulty }
     end)
-    SG:On("ENCOUNTER_END", function(_, id, _, _, _, success)
-        if encounter and encounter.id == id then encounter.success = success == 1 end
+    SG:On("ENCOUNTER_END", function(_, id, name, difficulty, _, success)
+        local enc = encounter
+        if not enc or enc.id ~= id then enc = { id = id, name = name, difficulty = difficulty } end
+        enc.success = success == 1
+        encounter = nil
+        C_Timer.After(M.SAVE_DELAY, function()
+            if InCombatLockdown() then
+                -- Still fighting adds: save when combat ends instead.
+                M.pendingEncounter = enc
+            else
+                M:SaveLatest(enc)
+            end
+        end)
     end)
-    -- The server finishes the session shortly after combat drops.
     SG:On("PLAYER_REGEN_ENABLED", function()
-        C_Timer.After(1, function() M:SaveLatest() end)
+        if encounter then return end
+        C_Timer.After(M.SAVE_DELAY, function()
+            if InCombatLockdown() then return end
+            local enc = M.pendingEncounter
+            M.pendingEncounter = nil
+            M:SaveLatest(enc)
+        end)
     end)
+    -- Session IDs start over after a reset.
+    SG:On("DAMAGE_METER_RESET", function() wipe(savedThisLogin) end)
 end

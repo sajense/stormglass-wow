@@ -42,18 +42,32 @@ function O:Build()
     checkbox("WINDOW_SHOWN", "Show meter", true,
         function() return w.shown end,
         function(v) SG.Window:SetShown(v) end,
-        "The damage, healing and more window. Mouse wheel on its title changes "
-        .. "mode; clicking the title steps through live, overall and saved fights.")
+        "The damage, healing and more window. Pick what it shows from the arrow "
+        .. "by its title, and the fight from the button next to the cog. The "
+        .. "mouse wheel over the window also changes what it shows.")
     checkbox("WINDOW_LOCKED", "Lock windows", false,
         function() return w.locked end,
-        function(v) w.locked = v end,
-        "Stops the meter and threat windows from being dragged.")
+        function(v) SG:SetLocked(v) end,
+        "Stops the meter and threat windows from being moved or resized.")
     checkbox("WINDOW_AUTOHIDE", "Hide when solo and out of combat", false,
         function() return w.autoHide end,
         function(v) w.autoHide = v; SG.Window:UpdateShown() end)
-    slider("WINDOW_SCALE", "Meter size", 100, 60, 160, 10,
+    slider("WINDOW_SCALE", "Window size", 100, 60, 160, 10,
         function() return math.floor(w.scale * 100 + 0.5) end,
-        function(v) w.scale = v / 100; SG.Window:ApplySettings() end,
+        function(v)
+            w.scale, t.scale = v / 100, v / 100
+            SG.Window:ApplySettings()
+            SG.Threat:ApplySettings()
+        end,
+        function(v) return string.format("%d%%", v) end,
+        "Scales the meter and threat windows. Drag a window's bottom-right corner to change its shape.")
+    slider("WINDOW_ALPHA", "Background opacity", 60, 0, 100, 10,
+        function() return math.floor(w.backgroundAlpha * 100 + 0.5) end,
+        function(v)
+            w.backgroundAlpha = v / 100
+            SG.Window:ApplySettings()
+            SG.Threat:ApplySettings()
+        end,
         function(v) return string.format("%d%%", v) end)
 
     -- Threat
