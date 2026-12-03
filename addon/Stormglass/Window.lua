@@ -186,7 +186,7 @@ function W:BuildHeader()
         if #fights > 0 then root:CreateDivider() end
         root:CreateRadio(Src.String("DAMAGE_METER_CURRENT_SESSION", "Current Fight"), isSel, set, "Current")
         root:CreateRadio(Src.String("DAMAGE_METER_OVERALL_SESSION", "Overall"), isSel, set, "Overall")
-    end, f.Header)
+    end)
     f.Session = session
 
     -- Mode: arrow + name, drawn like WowStyle1ArrowDropdownTemplate
@@ -211,7 +211,7 @@ function W:BuildHeader()
             local sub = root:CreateButton(Src.CategoryLabel(cat))
             for _, key in ipairs(cat.modes) do sub:CreateRadio(Src.ModeLabel(key), isSel, set, key) end
         end
-    end, f.Header)
+    end)
     f.Mode = mode
 
     K.Menu(f.Settings, function(_, root)
@@ -228,9 +228,9 @@ function W:BuildHeader()
         root:CreateButton(SG.Source.String("DAMAGE_METER_RESET_ALL_SESSIONS", "Reset All Sessions"),
             function() SG.Source:ResetSessions() end)
         root:CreateButton("Forget saved fights", function() SG.History:Clear() end)
-        root:CreateButton(SG.Source.String("DAMAGE_METER_HIDE_WINDOW", "Hide Window"),
+        root:CreateButton("Hide meter (/storm to show)",
             function() W:SetShown(false) SG.Options.Refresh() end)
-    end, f.Header)
+    end)
 end
 
 -- Window ---------------------------------------------------------------------
@@ -248,14 +248,19 @@ function W:Create()
         end)
     end
     f:SetScript("OnSizeChanged", function() W.dirty = true end)
-    -- Live views redraw on meter events (throttled) and twice a second in
-    -- combat so the timer and per-second numbers tick.
+    self:BuildThreatBar()
+    -- Bars redraw when the meter data changes (throttled), like Blizzard's
+    -- meter: re-reading on a timer showed per-second falling while you
+    -- stand around after a kill. Only the fight timer ticks on its own.
     f:SetScript("OnUpdate", function(_, elapsed)
         W.elapsed = (W.elapsed or 0) + elapsed
-        local ticking = type(W.view) == "string" and InCombatLockdown()
-        if (W.dirty and W.elapsed > 0.1) or (ticking and W.elapsed > 0.5) then
+        W.tick = (W.tick or 0) + elapsed
+        if W.dirty and W.elapsed > 0.1 then
             W.elapsed, W.dirty = 0, false
             W:Refresh()
+        elseif W.tick > 0.5 and type(W.view) == "string" and InCombatLockdown() then
+            W.tick = 0
+            f.Timer:SetText(K.Timer(W.TimerSeconds(W.view)))
         end
     end)
     self:UpdateShown()
@@ -323,6 +328,61 @@ function W:HoldFight(fight)
     self.dirty = true
 end
 
+-- Threat bar --------------------------------------------------------------
+
+-- Your threat on your target, always along the bottom of the meter. Click
+-- it to switch the meter to the full group Threat view (and back).
+function W:BuildThreatBar()
+    local f = self.frame
+    local b = K.Bar(f, 0)
+    f.bars[0] = nil
+    b:ClearAllPoints()
+    b:SetPoint("BOTTOMLEFT", f.Body, "BOTTOMLEFT", 2, 4)
+    b:SetPoint("RIGHT", f.Body, "RIGHT", 0, 0)
+    b:SetScript("OnClick", function()
+        if cfg().mode == "Threat" then
+            W:SetMode(W.modeBeforeThreat or "DamageDone")
+        else
+            W.modeBeforeThreat = cfg().mode
+            W:SetMode("Threat")
+        end
+    end)
+    f.ThreatBar = b
+    self:UpdateThreatBar()
+end
+
+function W:UpdateThreatBar()
+    local f = self.frame
+    local b = f and f.ThreatBar
+    if not b then return end
+    local on = cfg().threatBar
+    f.footerHeight = on and (K.BAR_HEIGHT + K.BAR_SPACING + 4) or 0
+    if not on then b:Hide() return end
+    local s = self.preview and { active = true, target = "Target", plain = true, status = 1, scaled = 72 }
+        or SG.Threat:Summary()
+    if not s.active then
+        K.SetBar(b, { name = s.target or "Threat", amount = 0, max = 1, text = s.reason })
+        b:SetAlpha(0.7)
+    else
+        local text
+        if s.plain then
+            text = s.isTanking and "Tanking" or string.format("%.0f%%", s.scaled or 0)
+        end
+        K.SetBar(b, { name = s.target, amount = s.scaled, max = 100, text = text })
+        if not s.plain then b.Value:SetFormattedText("%s%%", S.Abbrev(s.scaled)) end
+        local c = s.plain and SG.Threat.STATUS_COLORS[s.status] or K.DEFAULT_COLOR
+        b.StatusBar.Fill:SetVertexColor(c[1], c[2], c[3])
+        b:SetAlpha(1)
+    end
+    -- Your class icon: the bar is your threat.
+    local _, class = UnitClass("player")
+    if class and not S.IsSecret(class) and GetClassAtlas then
+        b.Icon:SetAtlas(GetClassAtlas(class))
+        b.Icon:SetTexCoord(0, 1, 0, 1)
+    end
+    b:Show()
+end
+
 function W:ShowFight(index)
     local fight = SG.History:Get(index)
     if fight then self.view, self.held = fight, false end
@@ -333,6 +393,10 @@ end
 -- views only show a running timer in combat (out of combat the server's
 -- session can span the whole time since login).
 local function timerSeconds(view)
+    return W.TimerSeconds(view)
+end
+
+function W.TimerSeconds(view)
     if type(view) == "table" then return view.duration end
     if not C_DamageMeter or not InCombatLockdown() then return nil end
     local st = Enum.DamageMeterSessionType and Enum.DamageMeterSessionType[view]
@@ -354,6 +418,7 @@ function W:Refresh()
     elseif modeKey == "Threat" then
         empty = type(self.view) == "table" and "Threat is shown live only" or "Target an enemy you're fighting"
     end
+    self:UpdateThreatBar()
     K.Fill(f, self:Rows(), empty)
     -- The small session button: narrow for one letter, like Blizzard's.
     local label = f.Session.SessionName:GetText() or ""

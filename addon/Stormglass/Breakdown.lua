@@ -1,6 +1,8 @@
 -- Stormglass: per-spell breakdown for one bar, like Blizzard's source
--- window. Click a bar in the meter to open it beside the meter; click the
--- same bar (or its close button) to close it.
+-- window: a plain panel (common-dropdown-bg) as tall as the meter, flush
+-- against whichever side has more room, with spell bars in the player's
+-- class colour. Click a bar to open it; click the same bar, or anywhere
+-- else, to close it.
 --
 -- Data:
 --   * saved fights: the spells saved with the fight (plain numbers)
@@ -15,39 +17,51 @@ local K = SG.Skin
 local B = {}
 SG:RegisterModule("Breakdown", B)
 
-B.MAX_ROWS = 10
 local NO_BREAKDOWN = { Deaths = true }
 
-local cfg = { width = 300, height = K.HEADER_HEIGHT + 4 * (K.BAR_HEIGHT + K.BAR_SPACING),
-              point = { "CENTER", "UIParent", "CENTER", 0, 0 }, locked = true, collapsed = false,
-              backgroundAlpha = 0.6 }
+-- Insets of the bar area inside the panel, as in Blizzard's source window.
+local INSET_LEFT, INSET_TOP, INSET_RIGHT, INSET_BOTTOM = 18, 15, 22, 17
 
 function B:Create()
     if self.frame then return end
-    local f = K.Window("StormglassBreakdown", cfg, { resizable = false })
+    local f = CreateFrame("Frame", "StormglassBreakdown", UIParent)
     self.frame = f
-    f:SetMovable(false)
     f:SetFrameStrata("HIGH")
-    f.Settings:Hide()
-    -- The collapse button closes the breakdown.
-    f.Minimize:SetScript("OnClick", function() B:Close() end)
-    f.Title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
-    f.Title:SetJustifyH("LEFT")
-    f.Title:SetWordWrap(false)
-    f.Title:SetPoint("LEFT", f.Timer, "RIGHT", 0, 0)
-    f.Title:SetPoint("RIGHT", f.Minimize, "LEFT", -4, 0)
+    f:EnableMouse(true)
+    f.Background = f:CreateTexture(nil, "BACKGROUND")
+    f.Background:SetAtlas("common-dropdown-bg")
+    f.Background:SetAllPoints()
+    -- Skin's bar helpers lay bars out under f.Header inside f.Body.
+    f.Body = CreateFrame("Frame", nil, f)
+    f.Body:SetPoint("TOPLEFT", INSET_LEFT, 0)
+    f.Body:SetPoint("BOTTOMRIGHT", -INSET_RIGHT, INSET_BOTTOM)
+    f.Header = f.Body:CreateTexture(nil, "BACKGROUND")
+    f.Header:SetHeight(INSET_TOP)
+    f.Header:SetPoint("TOPLEFT")
+    f.Header:SetPoint("TOPRIGHT")
+    f.Body.Empty = f.Body:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
+    f.Body.Empty:SetPoint("TOPLEFT", f.Header, "BOTTOMLEFT", 4, -8)
+    f.Body.Empty:SetPoint("RIGHT", -4, 0)
+    f.bars = {}
+    -- Like Blizzard's: a click anywhere else closes it.
+    f:RegisterEvent("GLOBAL_MOUSE_DOWN")
+    f:SetScript("OnEvent", function()
+        if f:IsShown() and not f:IsMouseOver() and not (SG.Window.frame and SG.Window.frame:IsMouseOver()) then
+            B:Close()
+        end
+    end)
     f:Hide()
 end
 
 -- Rows for a saved fight's source.
-local function savedRows(src, fight)
+local function savedRows(src, fight, class)
     local rows, total = {}, 0
     for _, sp in ipairs(src.spells or {}) do total = total + sp.amount end
     local dur = fight and fight.duration
     for _, sp in ipairs(src.spells or {}) do
         local name = sp.spellID and C_Spell.GetSpellName(sp.spellID) or sp.creature
         rows[#rows + 1] = {
-            name = name or "?", icon = sp.spellID and C_Spell.GetSpellTexture(sp.spellID),
+            name = name or "?", class = class, icon = sp.spellID and C_Spell.GetSpellTexture(sp.spellID),
             amount = sp.amount, max = 0,
             perSecond = (dur and dur > 0 and sp.amount / dur) or sp.perSecond,
             percent = total > 0 and math.floor(sp.amount / total * 100 + 0.5) or nil,
@@ -60,7 +74,7 @@ end
 
 -- Rows from the live meter. Values may be secret: then the server's order
 -- is kept and there are no percentages.
-local function liveRows(source, modeKey, which)
+local function liveRows(source, modeKey, which, class)
     local t = Enum.DamageMeterType[SG.Source.baseMode[modeKey] or modeKey]
     local st = Enum.DamageMeterSessionType[which]
     local guid = source.guid
@@ -71,7 +85,7 @@ local function liveRows(source, modeKey, which)
     local rows, plain, total = {}, true, 0
     for _, sp in ipairs(data.combatSpells) do
         local row = {
-            name = C_Spell.GetSpellName(sp.spellID), icon = C_Spell.GetSpellTexture(sp.spellID),
+            name = C_Spell.GetSpellName(sp.spellID), icon = C_Spell.GetSpellTexture(sp.spellID), class = class,
             amount = sp.totalAmount, perSecond = sp.amountPerSecond, max = data.maxAmount,
         }
         -- A secret name is shown as is; a missing one falls back.
@@ -94,21 +108,23 @@ end
 function B:Rows()
     local o = self.open
     if not o then return {} end
-    if o.fight then return savedRows(o.row, o.fight) end
-    return liveRows(o.row.source, o.mode, o.view)
+    if o.fight then return savedRows(o.row, o.fight, o.row.class) end
+    return liveRows(o.row.source, o.mode, o.view, o.row.class)
 end
 
+-- Flush against the meter on the side with more room, as tall as it.
 function B:Place()
     local f, meter = self.frame, SG.Window.frame
     f:ClearAllPoints()
     f:SetScale(meter:GetScale())
-    -- Open towards the middle of the screen.
-    local right = meter:GetRight() or 0
-    local screen = UIParent:GetWidth() or 0
-    if right > screen / 2 then
-        f:SetPoint("TOPRIGHT", meter, "TOPLEFT", -4, 0)
+    local mx = meter:GetCenter() or 0
+    local sx = UIParent:GetCenter() or 0
+    if mx < sx then
+        f:SetPoint("TOPLEFT", meter, "TOPRIGHT")
+        f:SetPoint("BOTTOMLEFT", meter, "BOTTOMRIGHT")
     else
-        f:SetPoint("TOPLEFT", meter, "TOPRIGHT", 4, 0)
+        f:SetPoint("TOPRIGHT", meter, "TOPLEFT")
+        f:SetPoint("BOTTOMRIGHT", meter, "BOTTOMLEFT")
     end
     f:SetWidth(meter:GetWidth())
 end
@@ -116,15 +132,12 @@ end
 function B:Refresh()
     local f, o = self.frame, self.open
     if not f or not o or not f:IsShown() then return end
-    f.Title:SetText(S.Or(o.row.name, "?"))
     local rows, empty = self:Rows(), nil
     if rows == nil then
         rows, empty = {}, "Available after combat"
     elseif #rows == 0 then
         empty = "No spells"
     end
-    local n = math.max(1, math.min(#rows, self.MAX_ROWS))
-    f:SetHeight(K.HEADER_HEIGHT + n * (K.BAR_HEIGHT + K.BAR_SPACING))
     K.Fill(f, rows, empty)
 end
 

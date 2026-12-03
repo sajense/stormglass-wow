@@ -45,12 +45,15 @@ function K.ClassColor(class)
     return K.DEFAULT_COLOR[1], K.DEFAULT_COLOR[2], K.DEFAULT_COLOR[3]
 end
 
--- "[1:23] " like Blizzard's session timer; empty for no time.
+-- "[01:23] " like Blizzard's session timer (SecondsToClock); empty for no time.
 function K.Timer(seconds)
     seconds = S.Number(seconds)
     if not seconds or seconds <= 0 then return "" end
     seconds = math.floor(seconds + 0.5)
-    return string.format("[%d:%02d] ", math.floor(seconds / 60), seconds % 60)
+    if seconds >= 3600 then
+        return string.format("[%d:%02d:%02d] ", math.floor(seconds / 3600), math.floor(seconds / 60) % 60, seconds % 60)
+    end
+    return string.format("[%02d:%02d] ", math.floor(seconds / 60), seconds % 60)
 end
 
 -- Header button with the quest tracker's collapse / expand art.
@@ -209,7 +212,7 @@ end
 
 -- How many bars fit in the body.
 function K.BarCapacity(f)
-    local h = f:GetHeight() - K.HEADER_HEIGHT
+    local h = f:GetHeight() - K.HEADER_HEIGHT - (tonumber(f.footerHeight) or 0)
     return math.max(1, math.floor((h + K.BAR_SPACING) / (K.BAR_HEIGHT + K.BAR_SPACING)))
 end
 
