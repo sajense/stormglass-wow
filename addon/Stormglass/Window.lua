@@ -41,7 +41,8 @@ function W:LiveRows(modeKey, which)
     for i, src in ipairs(sources) do
         local row = { rank = i, name = src.name, class = src.classFilename, max = session.maxAmount,
                       icon = src.specIconID, amount = src.totalAmount, isPlayer = src.isLocalPlayer == true }
-        row.source = { guid = src.sourceGUID, creatureID = src.sourceCreatureID, isPlayer = row.isPlayer }
+        row.source = { guid = src.sourceGUID, creatureID = src.sourceCreatureID, isPlayer = row.isPlayer,
+                       index = i, name = src.name }
         if modeKey == "Deaths" then
             row.amount, row.max, row.rank = 1, 1, nil
             row.text = which == "Overall" and "" or deathText(src.deathTimeSeconds)
